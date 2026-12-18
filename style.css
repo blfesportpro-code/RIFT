@@ -16,3 +16,8 @@ body.light .search kbd{color:var(--muted);background:#f7f8fc}
  .sidebar{height:100dvh;overflow-y:auto}
  .top-actions .search{width:min(42vw,210px)}
 }
+
+/* Accessibilité clavier et préférences système */
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button:disabled{cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
