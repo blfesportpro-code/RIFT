@@ -30,7 +30,8 @@
   }
   async function rewards() {
     if(!api()?.ready||!api().user){$("#challengeList").innerHTML=empty("Connecte-toi pour participer aux défis.");$("#badgeList").innerHTML=empty("Tes badges apparaîtront ici.");$("#shopGrid").innerHTML=empty("Connecte-toi pour accéder à la boutique.");$("#hallOfFame").innerHTML=empty("Hall of Fame indisponible.");return;}
-    const period=$("#predictorPeriod")?.value||"all";\n    const [data,shop,rank]=await Promise.all([api().request("/api/me/progression"),api().request("/api/shop"),api().request("/api/rankings/predictors?period="+period)]);
+    const period=$("#predictorPeriod")?.value||"all";
+    const [data,shop,rank]=await Promise.all([api().request("/api/me/progression"),api().request("/api/shop"),api().request("/api/rankings/predictors?period="+period)]);
     const p=data.progress||{level:1,xp:0,prediction_points:0},level=Number(p.level||1),xp=Number(p.xp||0),next=100*level*level,prev=100*(level-1)*(level-1),percent=Math.max(0,Math.min(100,(xp-prev)/Math.max(1,next-prev)*100));
     $("#levelLabel").textContent="NIVEAU "+level+" / 100";
     $("#xpProgress").style.width=percent+"%";
