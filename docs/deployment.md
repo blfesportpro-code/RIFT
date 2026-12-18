@@ -99,7 +99,13 @@ Dans `worker/wrangler.toml`, remplacer `DISCORD_ANNOUNCEMENTS_CHANNEL_ID` par l�
 
 **Conseil important pour les cookies de connexion :** utiliser un domaine personnalisé pour le site et un sous-domaine API du même domaine (par exemple `rift.example` et `api.rift.example`). Les navigateurs peuvent bloquer les cookies tiers si le site reste sur `github.io` et l'API sur `workers.dev`.
 
-## 7. Contrôles après déploiement
+## 7. Pages légales et informations publiques
+
+Les pages `privacy.html` et `terms.html` sont des modèles préparatoires avec des champs volontairement laissés à compléter. Avant d'ouvrir le service au public, le responsable doit renseigner son identité et ses coordonnées de contact, définir les durées de conservation et les modalités de suppression, fixer les règles d'âge et de modération, puis faire vérifier les textes selon les obligations applicables. Ne publie pas les pages avec les champs entre crochets.
+
+Les URL publiques de ces pages peuvent être utilisées dans les champs Privacy Policy et Terms of Service de l'application Discord après validation.
+
+## 8. Contrôles après déploiement
 
 - Ouvrir `https://TON_API/api/health` : doit renvoyer `ok: true`.
 - Tester la connexion Discord.
