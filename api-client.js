@@ -19,7 +19,7 @@
     currentUser=meData.user||null;if(currentUser)currentUser.is_admin=!!meData.is_admin;
     const rank=new Map((rankingData.teams||[]).map(t=>[t.id,t]));
     const colors=["linear-gradient(135deg,#7c5cff,#3e2a9c)","linear-gradient(135deg,#29b9cf,#17617b)","linear-gradient(135deg,#ed8c48,#8f3c27)","linear-gradient(135deg,#55b98c,#20634f)","linear-gradient(135deg,#8b91a8,#41465d)"];
-    const teams=(teamData.teams||[]).map((t,i)=>{const r=rank.get(t.id)||{};return {id:t.id,name:t.name,tag:initials(t.name),color:colors[i%colors.length],points:Number(r.points||0),elo:Number(r.elo||1500),m:Number(r.played||0),w:Number(r.wins||0),d:Number(r.losses||0),diff:Number(r.diff||0),form:""};}).sort((a,b)=>b.points-a.points);
+    const teams=(teamData.teams||[]).map((t,i)=>{const r=rank.get(t.id)||{};return {id:t.id,name:t.name,tag:initials(t.name),logo_url:t.logo_url||null,color:colors[i%colors.length],points:Number(r.points||0),elo:Number(r.elo||1500),m:Number(r.played||0),w:Number(r.wins||0),d:Number(r.losses||0),diff:Number(r.diff||0),form:""};}).sort((a,b)=>b.points-a.points);
     const byId=new Map(teams.map(t=>[t.id,t]));
     const matches=(matchData.matches||[]).map(m=>({id:m.id,a:m.team_a_id,b:m.team_b_id,startAt:new Date(m.scheduled_at).toISOString(),event:m.event_name||"RENCONTRE RIFT",format:m.format,status:m.status==="completed"?"done":m.status==="live"?"live":"open",votes:(()=>{const total=Number(m.prediction_count||0);return total?[Math.round(100*Number(m.team_a_picks||0)/total),Math.round(100*Number(m.team_b_picks||0)/total)]:[50,50]})(),popular:Number(m.prediction_count||0),score:m.team_a_score!==null?[m.team_a_score,m.team_b_score]:null}));
     if(window.RIFT_DATA){
