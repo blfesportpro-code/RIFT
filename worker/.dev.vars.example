@@ -4,7 +4,8 @@ DISCORD_CLIENT_SECRET=replace_me
 DISCORD_PUBLIC_KEY=replace_with_hex_public_key
 SESSION_SECRET=replace_with_long_random_secret
 ADMIN_DISCORD_IDS=your_discord_user_id
-SITE_ORIGIN=https://YOUR_GITHUB_PAGES_DOMAIN
+SITE_ORIGIN=https://blfesportpro-code.github.io
+SITE_URL=https://blfesportpro-code.github.io/RIFT/
 OAUTH_REDIRECT_URI=https://YOUR_WORKER_DOMAIN/auth/discord/callback
 
 DISCORD_BOT_TOKEN=replace_me
