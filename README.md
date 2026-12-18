@@ -19,7 +19,7 @@ Le dépôt contient actuellement un **prototype front-end**. Il permet de parcou
 - `manifest.webmanifest` : configuration de la PWA
 - `sw.js` : cache des ressources et mode hors ligne de base
 - `icon.svg` : icône vectorielle
-- `ROADMAP.md` : suivi des phases et tâches du projet
+- `ROADMAP.md` : suivi des phases et tâches du projet\n- `database/schema.sql` : première version du schéma relationnel D1/SQLite\n- `docs/api-contract.md` : routes et règles de sécurité prévues\n- `docs/decisions.md` : décisions validées et sujets encore ouverts
 
 ## Tester localement
 
@@ -44,7 +44,7 @@ Les fichiers du site doivent rester à la racine du dépôt pour cette configura
 - Base de données envisagée : Cloudflare D1
 - Automatisation et commandes : bot Discord
 
-Les services Cloudflare devront être configurés dans le compte du propriétaire du projet.
+Les services Cloudflare devront être configurés dans le compte du propriétaire du projet. Le schéma SQL et le contrat API sont préparatoires : aucune base D1 ni API n'est actuellement déployée.
 
 ## Sécurité
 
