@@ -1,20 +1,56 @@
 # RIFT — Rocket League Hub
 
-Prototype front-end responsive d'une plateforme Rocket League de pronostics.
+RIFT est un projet de plateforme communautaire Rocket League : équipes, matchs, pronostics et classements.
 
-## Lancer le site
-Ouvrir `index.html` dans un navigateur. Pour tester la PWA et certaines fonctions, utiliser un serveur local ou un hébergement HTTPS.
+## État actuel
 
-## Fonctionnalités de démonstration
-- Navigation entre accueil, matchs, équipes, classements, actualités, profil et récompenses
-- Thème sombre / clair mémorisé
-- Recherche d'équipes
-- Tri et filtres de matchs
-- Pronostics de démonstration sauvegardés localement dans le navigateur
-- Classements points / ELO avec données fictives
-- Mise en page responsive mobile
+Le dépôt contient actuellement un **prototype front-end**. Il permet de parcourir les différentes rubriques et de tester l'interface, mais il ne s'agit pas encore de la plateforme connectée.
 
-## Important
-Ce prototype n'est pas encore connecté à Discord ni à une base de données. Les équipes, matchs, scores et statistiques sont fictifs. La connexion Discord, les commandes, les formulaires, la validation des résultats, les vrais classements et les pronostics multi-utilisateurs nécessitent le backend (bot Discord, API et base de données) décrit dans le cahier des charges.
+- Les équipes, matchs, scores, statistiques et classements affichés sont des données de démonstration.
+- Les pronostics sont enregistrés uniquement dans le navigateur utilisé (localStorage).
+- La connexion Discord, le bot, l'API et la base de données ne sont pas encore branchés.
+- Aucune donnée de démonstration ne doit être présentée comme un résultat officiel.
 
-Aucun secret, token Discord ou identifiant privé ne doit être placé dans les fichiers front-end.
+## Fichiers
+
+- `index.html` : structure et pages du site
+- `style.css` : identité visuelle, thèmes et responsive
+- `app.js` : interactions et données de démonstration
+- `manifest.webmanifest` : configuration de base de la PWA
+- `ROADMAP.md` : suivi des phases et tâches du projet
+
+## Tester localement
+
+Ouvrir `index.html` dans un navigateur. Pour tester les fonctionnalités PWA, utiliser un serveur local ou un hébergement HTTPS.
+
+## Publication avec GitHub Pages
+
+1. Ouvrir le dépôt GitHub **RIFT**.
+2. Aller dans **Settings → Pages**.
+3. Dans **Build and deployment**, choisir **Deploy from a branch**.
+4. Sélectionner la branche `main` et le dossier `/ (root)).
+5. Enregistrer, puis attendre la fin du déploiement.
+6. Ouvrir l'URL GitHub Pages indiquée dans cette même page.
+
+Les fichiers du site doivent rester à la racine du dépôt pour cette configuration.
+
+## Architecture prévue
+
+- Front-end : HTML, CSS et JavaScript
+- Hébergement du site : GitHub Pages
+- API : Cloudflare Workers
+- Base de données envisagée : Cloudflare D1
+- Automatisation et commandes : bot Discord
+
+Les services Cloudflare devront être configurés dans le compte du propriétaire du projet.
+
+## Sécurité
+
+- Ne jamais ajouter de token Discord, clé API, mot de passe ou secret dans les fichiers front-end.
+- Les opérations sensibles doivent être effectuées côté serveur.
+- Vérifier les permissions côté API : masquer un bouton dans le navigateur ne constitue pas une protection.
+- Ne pas considérer les données du navigateur comme une source officielle.
+
+## Suivi
+
+Consulter [ROADMAP.md](ROADMAP.md) pour l'avancement détaillé.
