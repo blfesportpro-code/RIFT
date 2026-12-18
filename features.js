@@ -15,7 +15,7 @@
     const [me,preds,notifications]=await Promise.all([api().request("/api/me"),api().request("/api/me/predictions"),api().request("/api/me/notifications")]);
     const user=me.user,progress=me.progress||{};$("#profileEdit").hidden=false;$("#profileEdit").hidden=false;
     $("#profileDisplayName").value=user.display_name||user.username;$("#profileBio").value=user.bio||"";const favorite=$("#profileFavoriteTeam");favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");favorite.value=user.favorite_team_id||"";
-    $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+'</p>';
+    $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
     $("#profileStats").innerHTML=[
       ["POINTS VIRTUELS",progress.prediction_points||0],
       ["PRONOSTICS",me.stats?.predictions||0],
@@ -80,7 +80,7 @@
     const teamCard=e.target.closest("[data-team]");
     if(teamCard){try{const data=api()?.ready?await api().request("/api/teams/"+encodeURIComponent(teamCard.dataset.team)):null;const team=data?.team||window.RIFT_DATA?.teams.find(t=>t.id===teamCard.dataset.team);const detail=$("#teamDetail");if(team&&detail){detail.hidden=false;detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">FICHE ÉQUIPE</div><h3>'+esc(team.name)+'</h3></div><button class="small-action" id="closeTeamDetail">Fermer</button></div><p>'+(team.points||0)+' points · '+(team.elo||1500)+' ELO</p><h4>ROSTER ACTUEL</h4>'+((data?.roster||[]).map(p=>'<span class="count-pill">'+esc(p.player_tag)+'</span>').join(" ")||'<p class="muted">Aucun roster publié.</p>')+'<h4>DERNIERS MATCHS</h4>'+((data?.matches||[]).map(m=>'<div class="feature-row"><b>'+esc(m.team_a_name)+' '+(m.team_a_score??"—")+' – '+(m.team_b_score??"—")+' '+esc(m.team_b_name)+'</b><small>'+new Date(m.scheduled_at).toLocaleString("fr-FR")+'</small></div>').join("")||'<p class="muted">Aucun match enregistré.</p>');detail.scrollIntoView({behavior:"smooth",block:"start"});}}catch(err){say("Fiche équipe indisponible.");}}
 
-    if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}
+    if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}\n    if(e.target.id==="deleteAccount"){if(!window.confirm("Supprimer ton compte RIFT et anonymiser tes données personnelles ? Cette action est irréversible."))return;try{await api().request("/api/me",{method:"DELETE"});location.reload();}catch(err){say("Suppression impossible : "+err.message);}return;}
     try{
       if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}
       if(claim){await api().request("/api/me/challenges/"+encodeURIComponent(claim.dataset.claim)+"/claim",{method:"POST",body:"{}"});say("Récompense récupérée.");await rewards();}
