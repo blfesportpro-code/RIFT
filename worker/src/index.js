@@ -176,7 +176,8 @@ async function discordInteraction(request,env) {
         if(!member&&!isAdmin(user,env)) return interactionResponse(4,{content:"Seuls les membres des équipes concernées peuvent soumettre le résultat.",flags:64});
         const sa=Number(fields.score_a),sb=Number(fields.score_b);
         const maxWins=match.format==="BO3"?2:match.format==="BO5"?3:4;if(!Number.isInteger(sa)||!Number.isInteger(sb)||sa<0||sb<0||sa===sb||sa>maxWins||sb>maxWins) return interactionResponse(4,{content:"Scores invalides.",flags:64});
-        await env.DB.prepare("INSERT INTO match_results(id,match_id,team_a_score,team_b_score,status,submitted_by_user_id,source,created_at,updated_at) VALUES(?,?,?,?,'pending_review',?,'discord',?,?) ON CONFLICT(match_id) DO UPDATE SET team_a_score=excluded.team_a_score,team_b_score=excluded.team_b_score,status='pending_review',submitted_by_user_id=excluded.submitted_by_user_id,updated_at=excluded.updated_at").bind(id(),match.id,sa,sb,user.id,timestamp,timestamp).run();
+        const inserted=await env.DB.prepare("INSERT OR IGNORE INTO match_results(id,match_id,team_a_score,team_b_score,status,submitted_by_user_id,source,created_at,updated_at) VALUES(?,?,?,?,'pending_review',?,'discord',?,?)").bind(id(),match.id,sa,sb,user.id,timestamp,timestamp).run();
+        if(!inserted.meta.changes)return interactionResponse(4,{content:"Un résultat a déjà été soumis pour ce match. Contacte un administrateur pour le corriger.",flags:64});
         return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation.",flags:64});
       }
     } catch(e) { return interactionResponse(4,{content:"Impossible de traiter la demande : "+String(e.message||"erreur"),flags:64}); }
