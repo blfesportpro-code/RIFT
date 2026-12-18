@@ -243,9 +243,16 @@ async function api(request,env,url) {
       const correct=picks.results.filter(p=>p.predicted_team_id===winner);
       const difficulty=picks.results.length?1-correct.length/picks.results.length:0;
       const points=Math.round(10+20*difficulty),timestamp=now();
+      const ratingA=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_a_id).first();
+      const ratingB=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
+      const aWon=res.team_a_score>res.team_b_score,expectedA=1/(1+Math.pow(10,(ratingB.rating-ratingA.rating)/400));
+      const nextA=Math.round(ratingA.rating+32*((aWon?1:0)-expectedA));
+      const nextB=Math.round(ratingB.rating+32*((aWon?0:1)-(1-expectedA)));
       const statements=[
         env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id),
-        env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(timestamp,res.match_id)
+        env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(timestamp,res.match_id),
+        env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_a_id,res.match_id,ratingA.rating,nextA,timestamp),
+        env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_b_id,res.match_id,ratingB.rating,nextB,timestamp)
       ];
       for(const pick of correct){
         statements.push(env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp));
