@@ -1,4 +1,3 @@
-PRAGMA foreign_keys = ON;
 
 -- RIFT data model. Timestamps are Unix milliseconds (UTC).
 -- This schema stores virtual prediction points only; no money or payment data.
