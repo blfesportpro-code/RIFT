@@ -162,11 +162,11 @@ async function discordInteraction(request,env) {
         if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format)) return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
         const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
         const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(fields.team_b).first();
-        if(!opponent)return interactionResponse(4,{content:"Equipe adverse non verifiee.",flags:64});
+        if(!opponent)return interactionResponse(4,{content:"Equipe adverse non verifiee.",flags:64});if(fields.team_a===fields.team_b)return interactionResponse(4,{content:"Un match doit opposer deux équipes différentes.",flags:64});
         if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
         const matchId=id();
         await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
-        await discordMessage(env,"Nouveau match RIFT publié. Équipe A : "+fields.team_a+" · Équipe B : "+fields.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId);
+        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM teams a JOIN teams b ON b.id=? WHERE a.id=?").bind(fields.team_b,fields.team_a).first();await discordMessage(env,"Nouveau match RIFT : "+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId);
         return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente.",flags:64});
       }
       if(name==="rift:result:submit") {
@@ -325,7 +325,7 @@ async function api(request,env,url) {
         }
       }
       await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
-      await discordMessage(env,"Résultat officiel RIFT : "+res.team_a_score+"–"+res.team_b_score+". Classements et points de pronostics mis à jour.");
+      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et points de pronostics mis à jour.");
       return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty,elo:{team_a:nextA,team_b:nextB}});
     }
     const suspend=path.match(/^\/api\/admin\/users\/([^/]+)\/suspend$/);
