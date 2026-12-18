@@ -296,7 +296,7 @@ async function api(request,env,url) {
       if(!res)return json({error:"result_not_found"},404);
       const timestamp=now();
       const finalized=await env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id).run();
-      if(!finalized.meta.changes)return json({ok:true,already_official:true});
+      if(!finalized.meta.changes)return json({error:res.status==="official"?"already_official":"result_not_pending"},409);
       const winner=res.team_a_score>res.team_b_score?res.team_a_id:res.team_b_id;
       const picks=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=?").bind(res.match_id).all();
       const correct=picks.results.filter(p=>p.predicted_team_id===winner);
