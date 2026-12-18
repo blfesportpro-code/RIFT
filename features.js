@@ -12,10 +12,10 @@
       $("#notificationList").innerHTML=empty("Aucune notification.");
       return;
     }
-    const [me,preds,notifications]=await Promise.all([api().request("/api/me"),api().request("/api/me/predictions"),api().request("/api/me/notifications")]);
+    const [me,preds,notifications,progression]=await Promise.all([api().request("/api/me"),api().request("/api/me/predictions"),api().request("/api/me/notifications"),api().request("/api/me/progression")]);
     const user=me.user,progress=me.progress||{};$("#profileEdit").hidden=false;$("#profileEdit").hidden=false;
     $("#profileDisplayName").value=user.display_name||user.username;$("#profileBio").value=user.bio||"";const favorite=$("#profileFavoriteTeam");favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");favorite.value=user.favorite_team_id||"";
-    $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
+    const frame=(progression.inventory||[]).find(x=>x.item_type==="frame"&&x.equipped_at),title=(progression.inventory||[]).find(x=>x.item_type==="title"&&x.equipped_at),frameColor=frame?.id==="frame-cyan"?"#55d5e8":"#9a7cff";$("#profileSummary").innerHTML='<div class="avatar large" style="border:3px solid '+frameColor+'">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+(title?' · '+esc(title.name):'')+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
     $("#profileStats").innerHTML=[
       ["POINTS VIRTUELS",progress.prediction_points||0],
       ["PRONOSTICS",me.stats?.predictions||0],
