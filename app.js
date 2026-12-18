@@ -35,7 +35,7 @@ function renderMatches(){
 function renderTeams(){
  let q=($('#teamSearch')?.value||'').toLowerCase(),list=teams.filter(t=>t.name.toLowerCase().includes(q));
  let sort=$('#teamSort')?.value||'rank';list.sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='elo'?b.elo-a.elo:b.points-a.points);
- $('#teamsGrid').innerHTML=list.map(t=>`<article class="team-card">${logo(t)}<div><b>${t.name}</b><small>${t.w} victoires · ${t.d} défaites</small></div><div class="team-elo">${t.elo}<small>ELO</small></div></article>`).join('')||'<div class="empty-state">Aucune équipe trouvée.</div>';
+ $('#teamsGrid').innerHTML=list.map(t=>`<article class="team-card" data-team="${t.id}" tabindex="0" role="button" aria-label="Voir le détail de ${t.name}">${logo(t)}<div><b>${t.name}</b><small>${t.w} victoires · ${t.d} défaites</small></div><div class="team-elo">${t.elo}<small>ELO</small></div></article>`).join('')||'<div class="empty-state">Aucune équipe trouvée.</div>';
 }
 function renderRanking(){
  let sorted=[...teams].sort((a,b)=>rankMode==='points'?b.points-a.points:b.elo-a.elo);
