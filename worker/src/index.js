@@ -238,32 +238,35 @@ async function api(request,env,url) {
     if(method==="POST"&&result){
       const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
       if(!res)return json({error:"result_not_found"},404);
-      if(res.status==="official")return json({ok:true,already_official:true});
+      const timestamp=now();
+      const finalized=await env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id).run();
+      if(!finalized.meta.changes)return json({ok:true,already_official:true});
       const winner=res.team_a_score>res.team_b_score?res.team_a_id:res.team_b_id;
       const picks=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=?").bind(res.match_id).all();
       const correct=picks.results.filter(p=>p.predicted_team_id===winner);
       const difficulty=picks.results.length?1-correct.length/picks.results.length:0;
-      const points=Math.round(10+20*difficulty),timestamp=now();
+      const points=Math.round(10+20*difficulty);
       const ratingA=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_a_id).first();
       const ratingB=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
       const aWon=res.team_a_score>res.team_b_score,expectedA=1/(1+Math.pow(10,(ratingB.rating-ratingA.rating)/400));
       const nextA=Math.round(ratingA.rating+32*((aWon?1:0)-expectedA));
       const nextB=Math.round(ratingB.rating+32*((aWon?0:1)-(1-expectedA)));
-      const statements=[
-        env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id),
+      await env.DB.batch([
         env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(timestamp,res.match_id),
         env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_a_id,res.match_id,ratingA.rating,nextA,timestamp),
         env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_b_id,res.match_id,ratingB.rating,nextB,timestamp)
-      ];
+      ]);
       for(const pick of correct){
-        statements.push(env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp));
-        statements.push(env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST((xp+100)/100 AS INTEGER)),updated_at=? WHERE user_id=?").bind(points,timestamp,pick.user_id));
-        statements.push(env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp));
-        const weeklyCorrect=await env.DB.prepare("SELECT id,starts_at,target_value FROM challenges WHERE active=1 AND challenge_type='correct_predictions' AND starts_at<=? AND ends_at>?").bind(timestamp,timestamp).all();
-        for(const challenge of weeklyCorrect.results){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM prediction_awards WHERE user_id=? AND awarded_at>=?").bind(pick.user_id,challenge.starts_at).first();statements.push(env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(pick.user_id,challenge.id,count.n+1));}
+        const inserted=await env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp).run();
+        if(inserted.meta.changes){
+          await env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST((xp+100)/100 AS INTEGER)),updated_at=? WHERE user_id=?").bind(points,timestamp,pick.user_id).run();
+          await env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp).run();
+          const weeklyCorrect=await env.DB.prepare("SELECT id,starts_at FROM challenges WHERE active=1 AND challenge_type='correct_predictions' AND starts_at<=? AND ends_at>?").bind(timestamp,timestamp).all();
+          for(const challenge of weeklyCorrect.results){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM prediction_awards WHERE user_id=? AND awarded_at>=?").bind(pick.user_id,challenge.starts_at).first();await env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(pick.user_id,challenge.id,count.n).run();}
+        }
       }
-      await env.DB.batch(statements);
-      return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty});
+      await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
+      return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty,elo:{team_a:nextA,team_b:nextB}});
     }
     if(method==="GET"&&path==="/api/admin/reports"){const rows=await env.DB.prepare("SELECT * FROM reports WHERE status='open' ORDER BY created_at LIMIT 100").all();return json({reports:rows.results});}
   }
