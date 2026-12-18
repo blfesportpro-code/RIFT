@@ -34,6 +34,7 @@ Le Worker est codé dans `worker/src/index.js`. Les routes décrites ici sont im
 | GET | `/api/me` | Profil, progression et statistiques |
 | PATCH | `/api/me/profile` | Pseudo, bio et équipe favorite |
 | POST | `/api/auth/logout` | Déconnexion |
+| DELETE | `/api/me` | Suppression et anonymisation du compte connecté |
 | GET | `/api/me/predictions` | Historique personnel |
 | PUT | `/api/matches/:id/prediction` | Créer/modifier un pronostic avant fermeture |
 | GET | `/api/me/notifications` | Notifications |
