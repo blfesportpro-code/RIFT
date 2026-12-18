@@ -7,3 +7,5 @@ worker/.dev.vars
 .wrangler/
 .DS_Store
 Thumbs.db
+
+bot/node_modules/
