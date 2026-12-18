@@ -5,3 +5,14 @@ body.light{--bg:#f3f5fa;--panel:#fff;--panel2:#f0f2f8;--line:#e1e5ef;--text:#202
 @media(max-width:1100px){.main{padding:0 22px}.sidebar{width:215px}.main{margin-left:215px}.stat-grid{grid-template-columns:repeat(2,1fr)}.teams-grid{grid-template-columns:repeat(2,1fr)}.hero-art{right:-5%;width:45%}.hero h1{font-size:49px}}
 @media(max-width:760px){.sidebar{transform:translateX(-100%);transition:.25s;width:250px;box-shadow:var(--shadow)}.sidebar.open{transform:translateX(0)}.main{margin:0;padding:0 15px}.topbar{height:62px;margin-bottom:17px}.mobile-menu{display:block;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:7px;width:34px;height:34px}.breadcrumb{display:none}.top-actions{gap:7px}.top-actions .search{width:min(42vw,210px)}.search kbd{display:none}.login-btn{font-size:0;width:36px;padding:0}.login-btn span{font-size:15px;padding:0}.hero{padding:27px 22px;min-height:320px}.hero:after{background:linear-gradient(90deg,#171b29f5,#171b29e8 65%,#171b29a8)}.hero h1{font-size:43px}.hero-art{right:-18%;width:68%;opacity:.6}.hero-ball{width:115px;height:115px;font-size:37px;left:33%;top:85px}.hero-actions{flex-wrap:wrap}.stat-grid{gap:8px}.stat-card{padding:12px;min-height:105px}.content-grid,.bottom-grid{grid-template-columns:1fr}.matches-grid{grid-template-columns:1fr}.teams-grid{grid-template-columns:1fr 1fr}.page-title{align-items:flex-start;gap:10px}.page-title h1{font-size:38px}.status-pill,.count-pill{font-size:8px;white-space:nowrap}.filter-row{align-items:flex-start;flex-direction:column}.tabs{max-width:100%;overflow:auto}.tab{white-space:nowrap;padding:8px}.featured-teams{flex-wrap:wrap}.featured-team{min-width:44%}.rewards-grid{grid-template-columns:1fr}footer{flex-wrap:wrap}.table-caption{align-items:flex-start;gap:8px;flex-direction:column}}
 @media(max-width:390px){.teams-grid{grid-template-columns:1fr}.hero h1{font-size:38px}.hero{padding:22px 17px}.stat-card strong{font-size:25px}.page-title h1{font-size:34px}}
+
+/* Audit RIFT — lisibilité du thème clair */
+body.light .status-pill,body.light .count-pill{color:var(--text);background:var(--panel)}
+body.light .ghost-btn{color:#40365f;background:#ffffffa8;border-color:#cfc6e8}
+body.light .tab.active,body.light .rank-tab.active{background:#eee9ff;color:#4c3888}
+body.light .match-state{color:#16734f}
+body.light .search kbd{color:var(--muted);background:#f7f8fc}
+@media(max-width:760px){
+ .sidebar{height:100dvh;overflow-y:auto}
+ .top-actions .search{width:min(42vw,210px)}
+}
