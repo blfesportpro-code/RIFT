@@ -165,3 +165,7 @@ INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_valu
 VALUES
  ('weekly-5-picks','Pronostiqueur actif','Réalise cinq pronostics cette semaine.','predictions',5,100,20,CAST(strftime('%s','now') AS INTEGER)*1000,(CAST(strftime('%s','now') AS INTEGER)+604800)*1000,1),
  ('weekly-3-correct','Dans le mille','Réussis trois pronostics cette semaine.','correct_predictions',3,150,30,CAST(strftime('%s','now') AS INTEGER)*1000,(CAST(strftime('%s','now') AS INTEGER)+604800)*1000,1);
+
+ALTER TABLE users ADD COLUMN display_name TEXT;
+ALTER TABLE users ADD COLUMN bio TEXT;
+ALTER TABLE users ADD COLUMN favorite_team_id TEXT REFERENCES teams(id);
