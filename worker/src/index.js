@@ -318,6 +318,14 @@ async function api(request,env,url) {
   return json({error:"not_found"},404);
 }
 export default {
+ async scheduled(controller,env,ctx){
+  const date=new Date(controller.scheduledTime||now()),day=(date.getUTCDay()+6)%7;
+  const start=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-day*86400000,end=start+7*86400000;
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind("weekly-5-picks-"+start,"Pronostiqueur actif","Réalise cinq pronostics cette semaine.","predictions",5,100,20,start,end),
+    env.DB.prepare("INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind("weekly-3-correct-"+start,"Dans le mille","Réussis trois pronostics cette semaine.","correct_predictions",3,150,30,start,end)
+  ]);
+ },
  async fetch(request,env) {
   const url=new URL(request.url),origin=cors(request,env)||{};
   if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
