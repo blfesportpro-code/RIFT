@@ -47,7 +47,7 @@
     if(!api()?.ready||!api().user){$("#friendList").innerHTML=empty("Connecte-toi pour gérer tes amis.");$("#duelList").innerHTML=empty("Connecte-toi pour lancer des duels.");return;}
     const [friends,duels]=await Promise.all([api().request("/api/me/friends"),api().request("/api/me/duels")]);
     $("#friendList").innerHTML=(friends.friends||[]).map(f=>'<div class="feature-row"><b>'+esc(f.username)+'</b><span>'+esc(f.status)+'</span>'+(f.status==="pending"&&f.requester_id!==api().user.id?'<button class="small-action" data-friend-accept="'+esc(f.id)+'">Accepter</button>':'')+'</div>').join("")||empty("Aucun ami pour le moment.");
-    $("#duelList").innerHTML=(duels.duels||[]).map(d=>'<div class="feature-row"><b>'+esc(d.challenger)+' vs '+esc(d.opponent)+'</b><span>'+esc(d.status)+'</span></div>').join("")||empty("Aucun duel en cours.");
+    $("#duelList").innerHTML=(duels.duels||[]).map(d=>'<div class="feature-row"><b>'+esc(d.challenger)+' vs '+esc(d.opponent)+'</b><span>'+esc(d.status)+'</span>'+(d.status==="pending"&&d.opponent_id===api().user.id?'<button class="small-action" data-duel-accept="'+esc(d.id)+'">Accepter</button>':'')+'</div>').join("")||empty("Aucun duel en cours.");
     const matches=window.RIFT_DATA?.matches||[];
     $("#communityMatch").innerHTML=matches.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.event||"Match")+'</option>').join("");
     await loadComments();
@@ -56,7 +56,7 @@
     const matchId=$("#communityMatch")?.value;
     if(!matchId||!api()?.ready){$("#communityComments").innerHTML=empty("Aucun match sélectionné.");return;}
     const data=await api().request("/api/matches/"+encodeURIComponent(matchId)+"/comments");
-    $("#communityComments").innerHTML=(data.comments||[]).map(c=>'<div class="feature-row vertical"><b>'+esc(c.username)+'</b><p>'+esc(c.body)+'</p><small>'+new Date(c.created_at).toLocaleString("fr-FR")+'</small></div>').join("")||empty("Pas encore de commentaire sur ce match.");
+    $("#communityComments").innerHTML=(data.comments||[]).map(c=>'<div class="feature-row vertical"><b>'+esc(c.username)+'</b><p>'+esc(c.body)+'</p><small>'+new Date(c.created_at).toLocaleString("fr-FR")+'</small><button class="small-action" data-react="like" data-comment-id="'+esc(c.id)+'">👍 Réagir</button></div>').join("")||empty("Pas encore de commentaire sur ce match.");
   }
   async function admin() {
     if(!api()?.ready||!api().user?.is_admin){$("#adminOverview").innerHTML=empty("Accès réservé aux administrateurs RIFT.");return;}
@@ -76,7 +76,7 @@
   }
   document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-team]")){e.preventDefault();e.target.click();}});
   document.addEventListener("click",async e=>{
-    const buy=e.target.closest("[data-buy]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]");
+    const buy=e.target.closest("[data-buy]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]"),duelAccept=e.target.closest("[data-duel-accept]"),reaction=e.target.closest("[data-react]");
     const teamCard=e.target.closest("[data-team]");
     if(teamCard){try{const data=api()?.ready?await api().request("/api/teams/"+encodeURIComponent(teamCard.dataset.team)):null;const team=data?.team||window.RIFT_DATA?.teams.find(t=>t.id===teamCard.dataset.team);const detail=$("#teamDetail");if(team&&detail){detail.hidden=false;detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">FICHE ÉQUIPE</div><h3>'+esc(team.name)+'</h3></div><button class="small-action" id="closeTeamDetail">Fermer</button></div><p>'+(team.points||0)+' points · '+(team.elo||1500)+' ELO</p><h4>ROSTER ACTUEL</h4>'+((data?.roster||[]).map(p=>'<span class="count-pill">'+esc(p.player_tag)+'</span>').join(" ")||'<p class="muted">Aucun roster publié.</p>')+'<h4>DERNIERS MATCHS</h4>'+((data?.matches||[]).map(m=>'<div class="feature-row"><b>'+esc(m.team_a_name)+' '+(m.team_a_score??"—")+' – '+(m.team_b_score??"—")+' '+esc(m.team_b_name)+'</b><small>'+new Date(m.scheduled_at).toLocaleString("fr-FR")+'</small></div>').join("")||'<p class="muted">Aucun match enregistré.</p>');detail.scrollIntoView({behavior:"smooth",block:"start"});}}catch(err){say("Fiche équipe indisponible.");}}
 
@@ -87,7 +87,7 @@
       if(verify){await api().request("/api/admin/teams/"+encodeURIComponent(verify.dataset.verify)+"/verify",{method:"POST",body:JSON.stringify({status:verify.dataset.status})});say("Décision enregistrée.");await admin();}
       if(validate){await api().request("/api/admin/results/"+encodeURIComponent(validate.dataset.validate)+"/validate",{method:"POST",body:"{}"});say("Résultat officiel publié.");await admin();}
       if(accept){await api().request("/api/me/friends/accept",{method:"POST",body:JSON.stringify({user_id:accept.dataset.friendAccept})});await community();}
-      if(report){await api().request("/api/admin/reports/"+encodeURIComponent(report.dataset.reportResolve)+"/resolve",{method:"POST",body:JSON.stringify({status:"resolved"})});say("Signalement clôturé.");await admin();}
+      if(report){await api().request("/api/admin/reports/"+encodeURIComponent(report.dataset.reportResolve)+"/resolve",{method:"POST",body:JSON.stringify({status:"resolved"})});say("Signalement clôturé.");await admin();}\n      if(duelAccept){await api().request("/api/me/duels/accept",{method:"POST",body:JSON.stringify({duel_id:duelAccept.dataset.duelAccept})});say("Défi accepté.");await community();}\n      if(reaction){await api().request("/api/me/reactions",{method:"POST",body:JSON.stringify({target_type:"comment",target_id:reaction.dataset.commentId,reaction:reaction.dataset.react})});say("Réaction ajoutée.");}
     }catch(err){say("Action impossible : "+err.message);}
   });
   $("#newsForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const data=await api().request("/api/admin/news",{method:"POST",body:JSON.stringify({title:$("#newsTitle").value,summary:$("#newsSummary").value,body:$("#newsBody").value})});await api().request("/api/admin/news/"+encodeURIComponent(data.id)+"/publish",{method:"POST",body:"{}"});$("#newsForm").reset();say("Actualité publiée.");await news();}catch(err){say("Publication impossible : "+err.message);}});
