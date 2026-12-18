@@ -224,11 +224,23 @@ async function api(request,env,url) {
     if(method==="POST"&&result){
       const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
       if(!res)return json({error:"result_not_found"},404);
-      await env.DB.batch([
-        env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=?").bind(user.id,now(),res.id),
-        env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(now(),res.match_id)
-      ]);
-      return json({ok:true});
+      if(res.status==="official")return json({ok:true,already_official:true});
+      const winner=res.team_a_score>res.team_b_score?res.team_a_id:res.team_b_id;
+      const picks=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=?").bind(res.match_id).all();
+      const correct=picks.results.filter(p=>p.predicted_team_id===winner);
+      const difficulty=picks.results.length?1-correct.length/picks.results.length:0;
+      const points=Math.round(10+20*difficulty),timestamp=now();
+      const statements=[
+        env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id),
+        env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(timestamp,res.match_id)
+      ];
+      for(const pick of correct){
+        statements.push(env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp));
+        statements.push(env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST(SQRT((xp+100)/100.0) AS INTEGER)),updated_at=? WHERE user_id=?").bind(points,timestamp,pick.user_id));
+        statements.push(env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp));
+      }
+      await env.DB.batch(statements);
+      return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty});
     }
     if(method==="GET"&&path==="/api/admin/reports"){const rows=await env.DB.prepare("SELECT * FROM reports WHERE status='open' ORDER BY created_at LIMIT 100").all();return json({reports:rows.results});}
   }
