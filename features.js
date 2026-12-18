@@ -85,7 +85,8 @@
       if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}
       if(claim){await api().request("/api/me/challenges/"+encodeURIComponent(claim.dataset.claim)+"/claim",{method:"POST",body:"{}"});say("Récompense récupérée.");await rewards();}
       if(verify){await api().request("/api/admin/teams/"+encodeURIComponent(verify.dataset.verify)+"/verify",{method:"POST",body:JSON.stringify({status:verify.dataset.status})});say("Décision enregistrée.");await admin();}
-      if(validate){await api().request("/api/admin/results/"+encodeURIComponent(validate.dataset.validate)+"/validate",{method:"POST",body:"{}"});say("Résultat officiel publié.");await admin();}\n      if(reject){await api().request("/api/admin/results/"+encodeURIComponent(reject.dataset.reject)+"/reject",{method:"POST",body:"{}"});say("Résultat refusé.");await admin();}
+      if(validate){await api().request("/api/admin/results/"+encodeURIComponent(validate.dataset.validate)+"/validate",{method:"POST",body:"{}"});say("Résultat officiel publié.");await admin();}
+      if(reject){await api().request("/api/admin/results/"+encodeURIComponent(reject.dataset.reject)+"/reject",{method:"POST",body:"{}"});say("Résultat refusé.");await admin();}
       if(accept){await api().request("/api/me/friends/accept",{method:"POST",body:JSON.stringify({user_id:accept.dataset.friendAccept})});await community();}
       if(report){await api().request("/api/admin/reports/"+encodeURIComponent(report.dataset.reportResolve)+"/resolve",{method:"POST",body:JSON.stringify({status:"resolved"})});say("Signalement clôturé.");await admin();}
       if(duelAccept){await api().request("/api/me/duels/accept",{method:"POST",body:JSON.stringify({duel_id:duelAccept.dataset.duelAccept})});say("Défi accepté.");await community();}
