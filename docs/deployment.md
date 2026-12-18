@@ -51,6 +51,7 @@ npx wrangler secret put DISCORD_PUBLIC_KEY
 npx wrangler secret put SESSION_SECRET
 npx wrangler secret put ADMIN_DISCORD_IDS
 npx wrangler secret put DISCORD_BOT_TOKEN
+npx wrangler secret put RIFT_BOT_WEBHOOK_SECRET
 ```
 
 Pour `ADMIN_DISCORD_IDS`, fournir les identifiants Discord des administrateurs, séparés par des virgules.
@@ -71,7 +72,23 @@ node register-commands.mjs
 
 Le token du bot ne sert qu'à enregistrer les commandes et ne doit jamais être publié. Les interactions sont ensuite vérifiées par signature avec la Public Key configurée dans le Worker.
 
-## 5. Relier le site et l'API
+## 5. Déployer le bot Gateway pour les résultats par message
+
+Le Worker reçoit les commandes slash. Pour lire les messages du salon de résultats, un processus Gateway séparé est nécessaire :
+
+1. Dans le portail Discord, activer l'intention privilégiée **Message Content Intent** pour le bot.
+2. Configurer `DISCORD_RESULTS_CHANNEL_ID` dans `worker/wrangler.toml` et dans `bot/.env`.
+3. Générer une valeur secrète longue pour `RIFT_BOT_WEBHOOK_SECRET`, l'enregistrer comme secret Worker et dans `bot/.env`.
+4. Depuis le dossier `bot`, copier `.env.example` vers `.env`, compléter les valeurs puis lancer `npm install` et `npm start`.
+5. Héberger ce processus sur un service Node.js toujours actif.
+
+Format exact d'un message accepté dans le salon configuré :
+
+`RIFT RESULT <match_id> <score_A>-<score_B>`
+
+Exemple de forme : `RIFT RESULT identifiant-du-match 3-1` (remplacer par le véritable identifiant du match). Le résultat reste en attente de validation admin. Le bot vérifie que l'auteur Discord est lié à un compte RIFT et membre d'une des deux équipes.
+
+## 6. Relier le site et l'API
 
 Dans `config.js`, remplacer :
 
@@ -82,7 +99,7 @@ Dans `worker/wrangler.toml`, remplacer `DISCORD_ANNOUNCEMENTS_CHANNEL_ID` par l�
 
 **Conseil important pour les cookies de connexion :** utiliser un domaine personnalisé pour le site et un sous-domaine API du même domaine (par exemple `rift.example` et `api.rift.example`). Les navigateurs peuvent bloquer les cookies tiers si le site reste sur `github.io` et l'API sur `workers.dev`.
 
-## 6. Contrôles après déploiement
+## 7. Contrôles après déploiement
 
 - Ouvrir `https://TON_API/api/health` : doit renvoyer `ok: true`.
 - Tester la connexion Discord.
