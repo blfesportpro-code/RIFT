@@ -29,6 +29,17 @@
     }
     const label=document.querySelector(".user-mini");
     if(label){label.querySelector("b").textContent=currentUser?.username||"Visiteur";label.querySelector("small").textContent=currentUser?"Connecté avec Discord":"Visiteur";const avatar=label.querySelector(".avatar");if(avatar){avatar.textContent=currentUser?"": "G";if(currentUser?.avatar_url){avatar.style.backgroundImage="url("+JSON.stringify(currentUser.avatar_url)+")";avatar.style.backgroundSize="cover";}}}
+    const homeStats=document.querySelectorAll("#page-home .stat-card strong");
+    if(homeStats[0])homeStats[0].textContent=matches.filter(m=>m.status==="open"&&new Date(m.startAt)>new Date()).length;
+    if(homeStats[1])homeStats[1].textContent=teams.length;
+    if(homeStats[2])homeStats[2].textContent=matches.reduce((n,m)=>n+m.popular,0);
+    if(homeStats[3])homeStats[3].textContent=meData.stats?.success_rate!=null?meData.stats.success_rate+"%":"—";
+    const demoLabel=document.querySelector("#page-home .section-heading .muted");
+    if(demoLabel)demoLabel.textContent="Données synchronisées depuis RIFT";
+    const matchPill=document.querySelector("#page-matches .status-pill");
+    if(matchPill)matchPill.textContent=matches.length+" MATCHS";
+    const teamPill=document.querySelector("#page-teams .count-pill");
+    if(teamPill)teamPill.textContent=teams.length+" ÉQUIPES";
     const login=document.querySelector("#loginBtn");
     if(login)login.textContent=currentUser?"Déconnexion":"Connexion Discord ↗";
     return {connected:true,user:currentUser,teams,matches};
