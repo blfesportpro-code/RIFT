@@ -1,67 +1,66 @@
 # RIFT — Rocket League Hub
 
-RIFT est un projet de plateforme communautaire Rocket League : équipes, matchs, pronostics et classements.
+RIFT est une plateforme communautaire Rocket League indépendante : équipes, rosters, matchs, résultats officiels, pronostics à points virtuels, classements, progression et communauté.
 
-## État actuel
+## État du projet
 
-Le dépôt contient actuellement un **prototype front-end**. Il permet de parcourir les différentes rubriques et de tester l'interface, mais il ne s'agit pas encore de la plateforme connectée.
+Le dépôt contient maintenant :
+- Le frontend responsive avec navigation, recherche d'équipes, thèmes clair/sombre et vues dédiées.
+- Un client API capable de remplacer les données de démonstration par les données serveur.
+- Un Worker Cloudflare avec OAuth Discord, endpoints API, interactions Discord, gestion des équipes, matchs, pronostics, classements, communauté et administration.
+- Les migrations D1/SQLite, le contrat API, les commandes Discord et les procédures de déploiement.
+- Une base PWA avec manifeste, icône et cache hors ligne.
+- Un workflow GitHub Actions pour contrôler le code et publier GitHub Pages.
 
-- Les équipes, matchs, scores, statistiques et classements affichés sont des données de démonstration.
-- Les pronostics sont enregistrés uniquement dans le navigateur utilisé (localStorage).
-- La connexion Discord, le bot, l'API et la base de données ne sont pas encore branchés.
-- Aucune donnée de démonstration ne doit être présentée comme un résultat officiel.
+**Le code d'intégration est préparé, mais les services ne sont pas encore déployés dans les comptes Cloudflare et Discord.** Tant que `config.js` contient l'URL de remplacement, le site utilise ses données de démonstration. Après configuration, il bascule vers l'API.
 
-## Fichiers
+## Architecture
 
-- `index.html` : structure et pages du site
-- `style.css` : identité visuelle, thèmes et responsive
-- `app.js` : interactions et données de démonstration
-- `manifest.webmanifest` : configuration de la PWA
-- `sw.js` : cache des ressources et mode hors ligne de base
-- `icon.svg` : icône vectorielle
-- `ROADMAP.md` : suivi des phases et tâches du projet\n- `database/schema.sql` : première version du schéma relationnel D1/SQLite\n- `docs/api-contract.md` : routes et règles de sécurité prévues\n- `docs/decisions.md` : décisions validées et sujets encore ouverts
+- Frontend : HTML, CSS, JavaScript.
+- Hébergement : GitHub Pages.
+- API et OAuth : Cloudflare Workers.
+- Base de données : Cloudflare D1.
+- Commandes Discord : endpoint d'interactions du Worker.
+- Détection des résultats par messages : bot Gateway Node.js séparé.
+- Logos : URLs HTTPS pour le prototype ; stockage objet à connecter pour la production.
 
-## Tester localement
+## Fichiers importants
 
-Ouvrir `index.html` dans un navigateur. Pour tester les fonctionnalités PWA, utiliser un serveur local ou un hébergement HTTPS.
+- `index.html`, `style.css`, `app.js` : interface.
+- `config.js` : URL publique de l'API et invitation Discord (aucun secret).
+- `api-client.js`, `features.js` : intégration des données et espaces connectés.
+- `worker/src/index.js` : API, OAuth Discord, interactions et administration.
+- `worker/migrations/` : migrations D1.
+- `worker/register-commands.mjs` : enregistrement des commandes slash.
+- `bot/` : bot Gateway pour les messages de résultats.
+- `database/schema.sql` : schéma de référence.
+- `docs/` : décisions, contrat API et déploiement.
+- `ROADMAP.md` : avancement et tâches restantes.
 
-## Publication avec GitHub Pages
+## Démarrage
 
-1. Ouvrir le dépôt GitHub **RIFT**.
-2. Aller dans **Settings → Pages**.
-3. Dans **Build and deployment**, choisir **Deploy from a branch**.
-4. Sélectionner la branche `main` et le dossier `/ (root)).
-5. Enregistrer, puis attendre la fin du déploiement.
-6. Ouvrir l'URL GitHub Pages indiquée dans cette même page.
+Voir [docs/deployment.md](docs/deployment.md) pour le déploiement complet de GitHub Pages, D1, Workers et Discord.
 
-Les fichiers du site doivent rester à la racine du dépôt pour cette configuration.
+## Règles produit déjà codées (valeurs initiales ajustables)
 
-## Architecture prévue
-
-- Front-end : HTML, CSS et JavaScript
-- Hébergement du site : GitHub Pages
-- API : Cloudflare Workers
-- Base de données envisagée : Cloudflare D1
-- Automatisation et commandes : bot Discord
-
-Les services Cloudflare devront être configurés dans le compte du propriétaire du projet. Le schéma SQL et le contrat API sont préparatoires : aucune base D1 ni API n'est actuellement déployée.
+- Le classement officiel attribue 3 points par victoire.
+- Le classement ELO est séparé, démarre à 1500 et utilise un coefficient K de 32.
+- Un pronostic est verrouillé à l'heure exacte du match, vérifiée côté serveur.
+- Les points de pronostic sont virtuels, sans argent, dépôt, paiement ni retrait.
+- Un pronostic correct rapporte une base de 10 points plus un bonus lié à la difficulté (jusqu'à 30).
+- Un résultat soumis reste en attente avant validation officielle par un administrateur.
+- Les profils distinguent les statistiques de pronostics des statistiques Rocket League.
+- Les matchs amicaux sont inclus dans le classement équipe tant qu'aucune catégorie dédiée n'est configurée.
 
 ## Sécurité
 
-- Ne jamais ajouter de token Discord, clé API, mot de passe ou secret dans les fichiers front-end.
-- Les opérations sensibles doivent être effectuées côté serveur.
-- Vérifier les permissions côté API : masquer un bouton dans le navigateur ne constitue pas une protection.
-- Ne pas considérer les données du navigateur comme une source officielle.
+- Aucun secret Discord, token ou clé privée dans le frontend ou le dépôt.
+- Les secrets Worker doivent être enregistrés avec `wrangler secret put`.
+- OAuth Discord demande uniquement le scope `identify`.
+- Les signatures des interactions Discord sont vérifiées.
+- Les opérations sensibles vérifient la session et les permissions côté serveur.
+- Les résultats et les pronostics sont enregistrés en base ; le navigateur n'est jamais la source officielle.
 
-## Suivi
+## État de validation
 
-Consulter [ROADMAP.md](ROADMAP.md) pour l'avancement détaillé.
-
-## Limites à connaître
-
-- Les rencontres sont des fixtures de démonstration datées : elles ne proviennent pas d'un calendrier réel.
-- Les pourcentages et volumes de participation sont fictifs.
-- Les pronostics restent locaux à l'appareil et ne sont ni transmis ni comptabilisés dans un classement partagé.
-- Le verrouillage horaire du prototype est une aide d'interface, pas une règle de sécurité : en production, l'API devra vérifier l'heure côté serveur.
-- Le cache hors ligne améliore l'ouverture du site, mais ne rend pas les fonctionnalités connectées disponibles sans réseau.
-- La PWA doit encore être testée sur les navigateurs et appareils cibles avant d'être annoncée comme validée.
+Les fichiers JavaScript ont été contrôlés syntaxiquement et le manifeste PWA est valide. Le déploiement Cloudflare, les tests OAuth réels, le test des migrations sur une vraie D1, le bot Gateway et le rendu sur appareils réels restent à effectuer après configuration des comptes et des identifiants.
