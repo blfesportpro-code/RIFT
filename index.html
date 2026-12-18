@@ -109,7 +109,7 @@
 
       <section class="page" id="page-rankings">
         <div class="page-title"><div><div class="eyebrow">QUI DOMINE LA SCÈNE ?</div><h1>CLASSEMENTS</h1><p>Les performances de toutes les équipes, match après match.</p></div><span class="count-pill">SAISON 01</span></div>
-        <div class="ranking-switch"><button class="rank-tab active" data-rank="points">Classement officiel · Points</button><button class="rank-tab" data-rank="elo">Classement ELO</button></div>
+        <div class="ranking-switch"><button class="rank-tab active" data-rank="points">Classement officiel · Points</button><button class="rank-tab" data-rank="elo">Classement ELO</button><select id="rankingPeriod" aria-label="Période du classement"><option value="all">Depuis le début</option><option value="month">Ce mois-ci</option></select></div>
         <section class="panel ranking-table-panel"><div class="table-caption"><div><div class="eyebrow">ROCKET LEAGUE</div><h3 id="rankingTitle">CLASSEMENT GÉNÉRAL</h3></div><span class="muted">Mis à jour après chaque résultat</span></div>
           <div class="table-wrap"><table><thead><tr><th>#</th><th>ÉQUIPE</th><th>M</th><th>V</th><th>D</th><th>DIFF.</th><th id="scoreHead">POINTS</th></tr></thead><tbody id="rankingBody"></tbody></table></div>
         </section>
@@ -134,7 +134,7 @@
         <div class="section-heading"><h2>DÉFIS HEBDOMADAIRES</h2></div><div id="challengeList" class="feature-grid"></div>
         <div class="section-heading"><h2>BADGES DÉBLOQUÉS</h2></div><div id="badgeList" class="feature-grid"></div>
         <div class="section-heading"><h2>BOUTIQUE VIRTUELLE</h2></div><div id="shopGrid" class="feature-grid"></div>
-        <div class="section-heading"><h2>HALL OF FAME DES PRONOSTIQUEURS</h2></div><div id="hallOfFame" class="feature-list"></div>
+        <div class="section-heading"><h2>HALL OF FAME DES PRONOSTIQUEURS</h2><select id="predictorPeriod" aria-label="Période du Hall of Fame"><option value="all">Depuis le début</option><option value="month">Ce mois-ci</option></select></div><div id="hallOfFame" class="feature-list"></div>
       </section>
 
       <section class="page" id="page-community">
