@@ -16,7 +16,9 @@ Le dépôt contient actuellement un **prototype front-end**. Il permet de parcou
 - `index.html` : structure et pages du site
 - `style.css` : identité visuelle, thèmes et responsive
 - `app.js` : interactions et données de démonstration
-- `manifest.webmanifest` : configuration de la PWA\n- `sw.js` : cache des ressources et mode hors ligne de base\n- `icon.svg` : icône vectorielle
+- `manifest.webmanifest` : configuration de la PWA
+- `sw.js` : cache des ressources et mode hors ligne de base
+- `icon.svg` : icône vectorielle
 - `ROADMAP.md` : suivi des phases et tâches du projet
 
 ## Tester localement
