@@ -83,7 +83,8 @@
     if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}
     if(e.target.id==="deleteAccount"){if(!window.confirm("Supprimer ton compte RIFT et anonymiser tes données personnelles ? Cette action est irréversible."))return;try{await api().request("/api/me",{method:"DELETE"});location.reload();}catch(err){say("Suppression impossible : "+err.message);}return;}
     try{
-      if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}\n      if(equip){await api().request("/api/me/shop/equip",{method:"POST",body:JSON.stringify({item_id:equip.dataset.equip})});say("Élément équipé.");await rewards();}
+      if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}
+      if(equip){await api().request("/api/me/shop/equip",{method:"POST",body:JSON.stringify({item_id:equip.dataset.equip})});say("Élément équipé.");await rewards();}
       if(claim){await api().request("/api/me/challenges/"+encodeURIComponent(claim.dataset.claim)+"/claim",{method:"POST",body:"{}"});say("Récompense récupérée.");await rewards();}
       if(verify){await api().request("/api/admin/teams/"+encodeURIComponent(verify.dataset.verify)+"/verify",{method:"POST",body:JSON.stringify({status:verify.dataset.status})});say("Décision enregistrée.");await admin();}
       if(validate){await api().request("/api/admin/results/"+encodeURIComponent(validate.dataset.validate)+"/validate",{method:"POST",body:"{}"});say("Résultat officiel publié.");await admin();}
