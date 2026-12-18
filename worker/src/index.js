@@ -199,6 +199,7 @@ async function api(request,env,url) {
       const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM predictions WHERE user_id=? AND created_at>=?").bind(user.id,challenge.starts_at||0).first();
       await env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(user.id,challenge.id,count.n).run();
     }
+    await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(user.id,"first-pick",timestamp).run();
     const saved=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=? AND user_id=?").bind(match.id,user.id).first();
     if(!saved||saved.predicted_team_id!==data.team_id)return json({error:"predictions_closed"},409);
     return json({prediction:saved});
@@ -250,6 +251,8 @@ async function api(request,env,url) {
         statements.push(env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp));
         statements.push(env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST(SQRT((xp+100)/100.0) AS INTEGER)),updated_at=? WHERE user_id=?").bind(points,timestamp,pick.user_id));
         statements.push(env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp));
+        const weeklyCorrect=await env.DB.prepare("SELECT id,starts_at,target_value FROM challenges WHERE active=1 AND challenge_type='correct_predictions' AND starts_at<=? AND ends_at>?").bind(timestamp,timestamp).all();
+        for(const challenge of weeklyCorrect.results){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM prediction_awards WHERE user_id=? AND awarded_at>=?").bind(pick.user_id,challenge.starts_at).first();statements.push(env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(pick.user_id,challenge.id,count.n+1));}
       }
       await env.DB.batch(statements);
       return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty});
