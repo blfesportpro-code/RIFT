@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131d">
+  <meta name="description" content="Plateforme communautaire de pronostics Rocket League.">
+  <title>RIFT — Rocket League predictions</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Rift accueil">
+        <span class="brand-mark">R</span><span class="brand-name">RIFT<span class="brand-dot">.</span><small>ROCKET LEAGUE HUB</small></span>
+      </a>
+      <div class="side-label">MENU PRINCIPAL</div>
+      <nav class="nav">
+        <button class="nav-link active" data-page="home"><span>⌂</span> Vue d'ensemble</button>
+        <button class="nav-link" data-page="matches"><span>⚔</span> Matchs & pronostics <i>4</i></button>
+        <button class="nav-link" data-page="teams"><span>⬡</span> Équipes</button>
+        <button class="nav-link" data-page="rankings"><span>▤</span> Classements</button>
+        <button class="nav-link" data-page="news"><span>▧</span> Actualités</button>
+      </nav>
+      <div class="side-label side-label-spaced">PERSONNEL</div>
+      <nav class="nav">
+        <button class="nav-link" data-page="profile"><span>◉</span> Mon profil</button>
+        <button class="nav-link" data-page="rewards"><span>✧</span> Récompenses</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="discord-card">
+          <div class="discord-icon">◉</div>
+          <div><b>Rejoins la communauté</b><small>Discord bientôt connecté</small></div>
+          <span class="online-dot"></span>
+        </div>
+        <div class="user-mini"><div class="avatar">G</div><div><b>Guest Player</b><small>Visiteur</small></div><button class="more">···</button></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Ouvrir le menu">☰</button>
+        <div class="breadcrumb">RIFT <span>/</span> <b id="crumb">Vue d'ensemble</b></div>
+        <div class="top-actions">
+          <label class="search"><span>⌕</span><input id="globalSearch" placeholder="Rechercher une équipe, un match..."><kbd>⌘ K</kbd></label>
+          <button class="icon-btn" id="themeToggle" aria-label="Changer le thème">☼</button>
+          <button class="login-btn" id="loginBtn">Connexion Discord <span>↗</span></button>
+        </div>
+      </header>
+
+      <section class="page active" id="page-home">
+        <div class="hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="pulse"></span> LA COMMUNAUTÉ ROCKET LEAGUE</div>
+            <h1>LE JEU SE JOUE.<br><em>LES PRONOSTICS</em><br>SE GAGNENT.</h1>
+            <p>Pronostique les prochaines rencontres, suis les meilleures équipes et grimpe dans le classement.</p>
+            <div class="hero-actions"><button class="primary-btn" data-go="matches">Faire un pronostic <span>→</span></button><button class="ghost-btn" data-go="rankings">Voir les classements</button></div>
+          </div>
+          <div class="hero-art">
+            <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+            <div class="hero-ball">RL</div><div class="hero-tag tag-top">SEASON <b>01</b></div><div class="hero-tag tag-bottom">COMPETE <b>·</b> PREDICT <b>·</b> WIN</div>
+            <div class="hero-stat"><small>COMMUNITY PICKS</small><b>LIVE<span> ●</span></b></div>
+          </div>
+        </div>
+
+        <div class="section-heading"><div><div class="eyebrow">EN CE MOMENT</div><h2>TON ESPACE DE JEU</h2></div><span class="muted">Données de démonstration</span></div>
+        <div class="stat-grid">
+          <article class="stat-card"><div class="stat-icon purple">⚔</div><small>MATCHS À VENIR</small><strong>04</strong><span class="positive">+2 cette semaine</span></article>
+          <article class="stat-card"><div class="stat-icon cyan">⬡</div><small>ÉQUIPES INSCRITES</small><strong>128</strong><span class="muted">Communauté RIFT</span></article>
+          <article class="stat-card"><div class="stat-icon orange">◎</div><small>PRONOSTICS PLACÉS</small><strong>2 486</strong><span class="muted">Cette saison</span></article>
+          <article class="stat-card"><div class="stat-icon green">↗</div><small>TON TAUX DE RÉUSSITE</small><strong>—</strong><span class="muted">Connecte-toi pour commencer</span></article>
+        </div>
+
+        <div class="content-grid">
+          <section class="panel">
+            <div class="panel-head"><div><div class="eyebrow">À NE PAS MANQUER</div><h3>PROCHAINS MATCHS</h3></div><button class="text-btn" data-go="matches">Tous les matchs →</button></div>
+            <div id="homeMatches" class="match-list"></div>
+          </section>
+          <section class="panel leaderboard-panel">
+            <div class="panel-head"><div><div class="eyebrow">LES MEILLEURS</div><h3>TOP ÉQUIPES</h3></div><button class="text-btn" data-go="rankings">Classement →</button></div>
+            <div id="homeRanking"></div>
+          </section>
+        </div>
+        <div class="bottom-grid">
+          <section class="panel mini-panel"><div class="panel-head"><div><div class="eyebrow">SUIVIS DE PRÈS</div><h3>ÉQUIPES À DÉCOUVRIR</h3></div><button class="text-btn" data-go="teams">Explorer →</button></div><div class="featured-teams" id="featuredTeams"></div></section>
+          <section class="promo-panel"><div class="promo-symbol">✦</div><div><div class="eyebrow">BIENTÔT SUR RIFT</div><h3>TA SAISON.<br>TON ASCENSION.</h3><p>Défis, badges et récompenses seront bientôt disponibles.</p></div><span class="promo-number">01</span></section>
+        </div>
+      </section>
+
+      <section class="page" id="page-matches">
+        <div class="page-title"><div><div class="eyebrow">PRÉDIS. COMPARE. PROGRESSE.</div><h1>MATCHS & PRONOSTICS</h1><p>Choisis ton vainqueur avant le coup d'envoi.</p></div><span class="status-pill"><i></i> 4 MATCHS OUVERTS</span></div>
+        <div class="filter-row"><div class="tabs"><button class="tab active" data-filter="all">Tous</button><button class="tab" data-filter="open">Pronostics ouverts</button><button class="tab" data-filter="live">En direct</button><button class="tab" data-filter="done">Terminés</button></div><select id="matchSort"><option value="date">Date : plus proche</option><option value="popular">Les plus populaires</option></select></div>
+        <div id="allMatches" class="matches-grid"></div>
+      </section>
+
+      <section class="page" id="page-teams">
+        <div class="page-title"><div><div class="eyebrow">LA SCÈNE COMPÉTITIVE</div><h1>LES ÉQUIPES</h1><p>Découvre les équipes inscrites sur RIFT.</p></div><span class="count-pill">128 ÉQUIPES</span></div>
+        <div class="team-tools"><label class="search wide-search"><span>⌕</span><input id="teamSearch" placeholder="Rechercher une équipe..."></label><select id="teamSort"><option value="rank">Mieux classées</option><option value="name">Nom A–Z</option><option value="elo">ELO le plus élevé</option></select></div>
+        <div class="teams-grid" id="teamsGrid"></div>
+      </section>
+
+      <section class="page" id="page-rankings">
+        <div class="page-title"><div><div class="eyebrow">QUI DOMINE LA SCÈNE ?</div><h1>CLASSEMENTS</h1><p>Les performances de toutes les équipes, match après match.</p></div><span class="count-pill">SAISON 01</span></div>
+        <div class="ranking-switch"><button class="rank-tab active" data-rank="points">Classement officiel · Points</button><button class="rank-tab" data-rank="elo">Classement ELO</button></div>
+        <section class="panel ranking-table-panel"><div class="table-caption"><div><div class="eyebrow">ROCKET LEAGUE</div><h3 id="rankingTitle">CLASSEMENT GÉNÉRAL</h3></div><span class="muted">Mis à jour après chaque résultat</span></div>
+          <div class="table-wrap"><table><thead><tr><th>#</th><th>ÉQUIPE</th><th>M</th><th>V</th><th>D</th><th>DIFF.</th><th id="scoreHead">POINTS</th></tr></thead><tbody id="rankingBody"></tbody></table></div>
+        </section>
+        <div class="ranking-note"><span>ⓘ</span><p><b>Comment fonctionne le classement ?</b><br>Le classement officiel attribue 3 points par victoire. Le classement ELO mesure la force relative des équipes selon leurs adversaires et leurs résultats. Les chiffres affichés ici sont des exemples de démonstration.</p></div>
+      </section>
+
+      <section class="page" id="page-news">
+        <div class="page-title"><div><div class="eyebrow">RESTE INFORMÉ</div><h1>ACTUALITÉS</h1><p>Les annonces et temps forts de la communauté.</p></div></div>
+        <div class="empty-state"><div class="empty-icon">▧</div><h3>LES ACTUALITÉS ARRIVENT</h3><p>Les annonces de la plateforme apparaîtront ici.</p></div>
+      </section>
+
+      <section class="page" id="page-profile">
+        <div class="page-title"><div><div class="eyebrow">TON ESPACE PERSONNEL</div><h1>MON PROFIL</h1><p>Connecte ton compte pour suivre tes performances.</p></div></div>
+        <div class="profile-placeholder panel"><div class="avatar large">?</div><h2>TON HISTOIRE COMMENCE ICI</h2><p>La connexion Discord sera activée avec le bot et l'API du projet.</p><button class="primary-btn" id="profileLogin">Connexion Discord ↗</button></div>
+      </section>
+
+      <section class="page" id="page-rewards">
+        <div class="page-title"><div><div class="eyebrow">PROGRESSION</div><h1>RÉCOMPENSES</h1><p>Défis, niveaux et trophées à débloquer.</p></div></div>
+        <div class="rewards-grid"><article class="reward-card"><span>✧</span><small>PROGRESSION</small><h3>NIVEAUX 1 À 100</h3><p>Gagne de l'expérience grâce à tes pronostics.</p><b>BIENTÔT</b></article><article class="reward-card"><span>♜</span><small>DISTINCTIONS</small><h3>BADGES & TROPHÉES</h3><p>Affiche tes meilleurs accomplissements.</p><b>BIENTÔT</b></article><article class="reward-card"><span>◇</span><small>COLLECTION</small><h3>BOUTIQUE VIRTUELLE</h3><p>Débloque des cadres et éléments de profil.</p><b>BIENTÔT</b></article></div>
+      </section>
+
+      <footer><span>RIFT<span class="brand-dot">.</span> <small>ROCKET LEAGUE HUB</small></span><span>Prototype de démonstration · Non connecté à Discord</span><span>© 2026 RIFT</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

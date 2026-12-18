@@ -1,0 +1,61 @@
+const teams=[
+ {id:'nova',name:'NOVA Esports',tag:'NOVA',color:'linear-gradient(135deg,#7c5cff,#3e2a9c)',points:42,elo:1648,m:16,w:14,d:2,diff:24,form:'WWWWW'},
+ {id:'orbit',name:'Orbit Gaming',tag:'OG',color:'linear-gradient(135deg,#29b9cf,#17617b)',points:36,elo:1582,m:16,w:12,d:4,diff:15,form:'WWLWW'},
+ {id:'vortex',name:'Vortex',tag:'VX',color:'linear-gradient(135deg,#ed8c48,#8f3c27)',points:33,elo:1541,m:16,w:11,d:5,diff:11,form:'WLWWW'},
+ {id:'zenith',name:'Zenith Club',tag:'ZEN',color:'linear-gradient(135deg,#55b98c,#20634f)',points:30,elo:1510,m:16,w:10,d:6,diff:8,form:'LWWLW'},
+ {id:'eclipse',name:'Eclipse',tag:'ECL',color:'linear-gradient(135deg,#8b91a8,#41465d)',points:27,elo:1472,m:16,w:9,d:7,diff:3,form:'WWLLW'},
+ {id:'phoenix',name:'Phoenix RL',tag:'PHX',color:'linear-gradient(135deg,#e65c75,#8c2443)',points:24,elo:1433,m:16,w:8,d:8,diff:-2,form:'LWLWL'}
+];
+const matches=[
+ {id:1,a:'nova',b:'orbit',date:'Aujourd’hui',time:'20:00',event:'RIFT COMMUNITY SERIES',format:'BO5',status:'open',votes:[68,32],popular:240},
+ {id:2,a:'vortex',b:'zenith',date:'Demain',time:'18:30',event:'OPEN QUALIFIER',format:'BO7',status:'open',votes:[44,56],popular:182},
+ {id:3,a:'eclipse',b:'phoenix',date:'Demain',time:'21:00',event:'COMMUNITY CUP',format:'BO5',status:'open',votes:[73,27],popular:156},
+ {id:4,a:'orbit',b:'vortex',date:'22 DÉC.',time:'19:00',event:'RIFT COMMUNITY SERIES',format:'BO3',status:'open',votes:[51,49],popular:119}
+];
+let activeFilter='all',rankMode='points',predictions=JSON.parse(localStorage.getItem('rift-picks')||'{}');
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const team=id=>teams.find(t=>t.id===id);
+function logo(t){return `<span class="team-logo" style="background:${t.color}">${t.tag}</span>`}
+function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
+function renderHome(){
+ $('#homeMatches').innerHTML=matches.slice(0,3).map(m=>{let a=team(m.a),b=team(m.b);return `<div class="match-row"><div class="team-inline">${logo(a)}<b>${a.name}</b></div><div class="vs">VS</div><div class="team-inline right"><b>${b.name}</b>${logo(b)}</div><div class="match-time"><b>${m.time}</b>${m.date}</div></div>`}).join('');
+ $('#homeRanking').innerHTML=teams.slice(0,4).map((t,i)=>`<div class="rank-mini-row"><span class="rank-num">${String(i+1).padStart(2,'0')}</span><div><b>${t.name}</b><small>${t.w} V · ${t.d} D</small></div><span class="rank-points">${t.points} pts</span></div>`).join('');
+ $('#featuredTeams').innerHTML=teams.slice(0,3).map(t=>`<div class="featured-team">${logo(t)}<div><b>${t.name}</b><small>${t.elo} ELO</small></div></div>`).join('');
+}
+function renderMatches(){
+ let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&m.status==='open')||(activeFilter==='live'&&m.status==='live')||(activeFilter==='done'&&m.status==='done'));
+ if($('#matchSort')?.value==='popular')list.sort((a,b)=>b.popular-a.popular);
+ $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),pick=predictions[m.id];return `<article class="match-card"><div class="match-card-top"><span>${m.event}</span><span class="match-state">${m.status==='open'?'● PRONOSTICS OUVERTS':m.status.toUpperCase()}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${a.name}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${b.name}</b><small>${b.elo} ELO</small></div></div><div class="vote-label"><span>${a.name} · ${m.votes[0]}%</span><span>${m.votes[1]}% · ${b.name}</span></div><div class="vote-bar"><span class="vote-a" style="width:${m.votes[0]}%"></span><span class="vote-b"></span></div><div class="pick-row"><button class="pick-btn ${pick===a.id?'selected':''}" data-pick="${m.id}" data-team="${a.id}" ${m.status!=='open'?'disabled':''}>Victoire ${a.tag}</button><button class="pick-btn ${pick===b.id?'selected':''}" data-pick="${m.id}" data-team="${b.id}" ${m.status!=='open'?'disabled':''}>Victoire ${b.tag}</button></div><div class="card-foot"><span>${m.date} · ${m.time}</span><span>${m.format} · ${m.popular} pronostics</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Reviens bientôt pour découvrir les prochaines rencontres.</p></div>';
+ $$('[data-pick]').forEach(btn=>btn.addEventListener('click',()=>{predictions[btn.dataset.pick]=btn.dataset.team;localStorage.setItem('rift-picks',JSON.stringify(predictions));renderMatches();toast('Pronostic enregistré sur cet appareil (démo).')}));
+}
+function renderTeams(){
+ let q=($('#teamSearch')?.value||'').toLowerCase(),list=teams.filter(t=>t.name.toLowerCase().includes(q));
+ let sort=$('#teamSort')?.value||'rank';list.sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='elo'?b.elo-a.elo:b.points-a.points);
+ $('#teamsGrid').innerHTML=list.map(t=>`<article class="team-card">${logo(t)}<div><b>${t.name}</b><small>${t.w} victoires · ${t.d} défaites</small></div><div class="team-elo">${t.elo}<small>ELO</small></div></article>`).join('')||'<div class="empty-state">Aucune équipe trouvée.</div>';
+}
+function renderRanking(){
+ let sorted=[...teams].sort((a,b)=>rankMode==='points'?b.points-a.points:b.elo-a.elo);
+ $('#rankingTitle').textContent=rankMode==='points'?'CLASSEMENT GÉNÉRAL':'CLASSEMENT ELO';
+ $('#scoreHead').textContent=rankMode==='points'?'POINTS':'ELO';
+ $('#rankingBody').innerHTML=sorted.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><div class="table-team">${logo(t)}<b>${t.name}</b></div></td><td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.diff>0?'+':''}${t.diff}</td><td class="score-cell">${rankMode==='points'?t.points+' pts':t.elo}</td></tr>`).join('');
+}
+function navigate(page){
+ $$('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
+ $$('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+ const labels={home:"Vue d'ensemble",matches:'Matchs & pronostics',teams:'Équipes',rankings:'Classements',news:'Actualités',profile:'Mon profil',rewards:'Récompenses'};
+ $('#crumb').textContent=labels[page]||'Accueil';$('#sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'});
+ if(page==='matches')renderMatches();if(page==='teams')renderTeams();if(page==='rankings')renderRanking();
+}
+$$('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
+$$('[data-go]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.go)));
+$$('[data-filter]').forEach(b=>b.addEventListener('click',()=>{activeFilter=b.dataset.filter;$$('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderMatches()}));
+$$('[data-rank]').forEach(b=>b.addEventListener('click',()=>{rankMode=b.dataset.rank;$$('[data-rank]').forEach(x=>x.classList.toggle('active',x===b));renderRanking()}));
+$('#matchSort').addEventListener('change',renderMatches);$('#teamSearch').addEventListener('input',renderTeams);$('#teamSort').addEventListener('change',renderTeams);
+$('#themeToggle').addEventListener('click',()=>{document.body.classList.toggle('light');localStorage.setItem('rift-theme',document.body.classList.contains('light')?'light':'dark')});
+if(localStorage.getItem('rift-theme')==='light')document.body.classList.add('light');
+$('#mobileMenu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
+$('#loginBtn').addEventListener('click',()=>toast('La connexion Discord sera activée lors du branchement du bot et de l’API.'));
+$('#profileLogin').addEventListener('click',()=>toast('Connexion Discord non activée dans cette maquette.'));
+$('#globalSearch').addEventListener('input',e=>{let q=e.target.value.trim();if(q){navigate('teams');$('#teamSearch').value=q;renderTeams()}});
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#globalSearch').focus()}});
+renderHome();renderMatches();renderTeams();renderRanking();
