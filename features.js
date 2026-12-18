@@ -92,7 +92,8 @@
   $("#friendForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/friends",{method:"POST",body:JSON.stringify({discord_id:$("#friendDiscordId").value.trim()})});$("#friendDiscordId").value="";say("Demande d'ami envoyée.");await community();}catch(err){say("Demande impossible : "+err.message);}});
   $("#duelForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/duels",{method:"POST",body:JSON.stringify({opponent_id:$("#duelOpponent").value.trim()})});$("#duelOpponent").value="";say("Défi envoyé.");await community();}catch(err){say("Défi impossible : "+err.message);}});
   $("#commentForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/matches/"+encodeURIComponent($("#communityMatch").value)+"/comments",{method:"POST",body:JSON.stringify({body:$("#communityComment").value.trim()})});$("#communityComment").value="";say("Commentaire publié.");await loadComments();}catch(err){say("Commentaire impossible : "+err.message);}});
-  $("#communityMatch")?.addEventListener("change",loadComments);\n  $("#predictorPeriod")?.addEventListener("change",rewards);
+  $("#communityMatch")?.addEventListener("change",loadComments);
+  $("#predictorPeriod")?.addEventListener("change",rewards);
   window.addEventListener("rift:ready",refresh);
   if(api()?.ready)setTimeout(refresh,1000);
 })();
