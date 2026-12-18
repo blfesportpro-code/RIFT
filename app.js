@@ -15,7 +15,7 @@ const matches=[
 let activeFilter='all',rankMode='points',predictions={};
 try{predictions=JSON.parse(localStorage.getItem('rift-picks')||'{}');if(!predictions||typeof predictions!=='object'||Array.isArray(predictions))predictions={}}catch{predictions={}}
 window.RIFT_DATA={teams,matches,predictions};
-const $=s=>document.querySelector(s), $=s=>[...document.querySelectorAll(s)];
+const $=s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s));
 const team=id=>teams.find(t=>t.id===id);
 function logo(t){return `<span class="team-logo" style="background:${t.color}" aria-hidden="true">${t.tag}</span>`}
 function matchStatus(m){if(m.status==='live')return 'live';if(m.status==='done'||m.status==='completed')return 'done';return Date.now()>=new Date(m.startAt).getTime()?'closed':'open'}
@@ -44,16 +44,16 @@ function renderRanking(){
  $('#rankingBody').innerHTML=sorted.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><div class="table-team">${logo(t)}<b>${t.name}</b></div></td><td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.diff>0?'+':''}${t.diff}</td><td class="score-cell">${rankMode==='points'?t.points+' pts':t.elo}</td></tr>`).join('');
 }
 function navigate(page){
- $$('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
- $$('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+ qsa('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
+ qsa('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  const labels={home:"Vue d'ensemble",matches:'Matchs & pronostics',teams:'Équipes',rankings:'Classements',news:'Actualités',profile:'Mon profil',rewards:'Récompenses'};
  $('#crumb').textContent=labels[page]||'Accueil';$('#sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'});
  if(page==='matches')renderMatches();if(page==='teams')renderTeams();if(page==='rankings')renderRanking();
 }
-$$('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
-$$('[data-go]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.go)));
-$$('[data-filter]').forEach(b=>b.addEventListener('click',()=>{activeFilter=b.dataset.filter;$$('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderMatches()}));
-$$('[data-rank]').forEach(b=>b.addEventListener('click',()=>{rankMode=b.dataset.rank;$$('[data-rank]').forEach(x=>x.classList.toggle('active',x===b));renderRanking()}));
+qsa('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
+qsa('[data-go]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.go)));
+qsa('[data-filter]').forEach(b=>b.addEventListener('click',()=>{activeFilter=b.dataset.filter;qsa('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderMatches()}));
+qsa('[data-rank]').forEach(b=>b.addEventListener('click',()=>{rankMode=b.dataset.rank;qsa('[data-rank]').forEach(x=>x.classList.toggle('active',x===b));renderRanking()}));
 $('#matchSort').addEventListener('change',renderMatches);$('#teamSearch').addEventListener('input',renderTeams);$('#teamSort').addEventListener('change',renderTeams);
 $('#themeToggle').addEventListener('click',()=>{
  const light=document.body.classList.toggle('light');
