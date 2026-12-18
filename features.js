@@ -14,6 +14,7 @@
     }
     const [me,preds,notifications]=await Promise.all([api().request("/api/me"),api().request("/api/me/predictions"),api().request("/api/me/notifications")]);
     const user=me.user,progress=me.progress||{};
+    $("#profileDisplayName").value=user.display_name||user.username;$("#profileBio").value=user.bio||"";const favorite=$("#profileFavoriteTeam");favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");favorite.value=user.favorite_team_id||"";
     $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+'</p>';
     $("#profileStats").innerHTML=[
       ["POINTS VIRTUELS",progress.prediction_points||0],
@@ -72,8 +73,13 @@
     await Promise.all([profile(),news(),rewards(),community()]);
     if(me.is_admin)await admin();
   }
+  document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-team]")){e.preventDefault();e.target.click();}});
   document.addEventListener("click",async e=>{
     const buy=e.target.closest("[data-buy]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]");
+    const teamCard=e.target.closest("[data-team]");
+    if(teamCard){try{const data=api()?.ready?await api().request("/api/teams/"+encodeURIComponent(teamCard.dataset.team)):null;const team=data?.team||window.RIFT_DATA?.teams.find(t=>t.id===teamCard.dataset.team);const detail=$("#teamDetail");if(team&&detail){detail.hidden=false;detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">FICHE ÉQUIPE</div><h3>'+esc(team.name)+'</h3></div><button class="small-action" id="closeTeamDetail">Fermer</button></div><p>'+(team.points||0)+' points · '+(team.elo||1500)+' ELO</p><h4>ROSTER ACTUEL</h4>'+((data?.roster||[]).map(p=>'<span class="count-pill">'+esc(p.player_tag)+'</span>').join(" ")||'<p class="muted">Aucun roster publié.</p>')+'<h4>DERNIERS MATCHS</h4>'+((data?.matches||[]).map(m=>'<div class="feature-row"><b>'+esc(m.team_a_name)+' '+(m.team_a_score??"—")+' – '+(m.team_b_score??"—")+' '+esc(m.team_b_name)+'</b><small>'+new Date(m.scheduled_at).toLocaleString("fr-FR")+'</small></div>').join("")||'<p class="muted">Aucun match enregistré.</p>');detail.scrollIntoView({behavior:"smooth",block:"start"});}}catch(err){say("Fiche équipe indisponible.");}}
+
+    if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}
     try{
       if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}
       if(claim){await api().request("/api/me/challenges/"+encodeURIComponent(claim.dataset.claim)+"/claim",{method:"POST",body:"{}"});say("Récompense récupérée.");await rewards();}
@@ -82,6 +88,7 @@
       if(accept){await api().request("/api/me/friends/accept",{method:"POST",body:JSON.stringify({user_id:accept.dataset.friendAccept})});await community();}
     }catch(err){say("Action impossible : "+err.message);}
   });
+  $("#profileEdit")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/profile",{method:"PATCH",body:JSON.stringify({display_name:$("#profileDisplayName").value,bio:$("#profileBio").value,favorite_team_id:$("#profileFavoriteTeam").value||null})});say("Profil mis à jour.");await profile();}catch(err){say("Modification impossible : "+err.message);}});
   $("#friendForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/friends",{method:"POST",body:JSON.stringify({discord_id:$("#friendDiscordId").value.trim()})});$("#friendDiscordId").value="";say("Demande d'ami envoyée.");await community();}catch(err){say("Demande impossible : "+err.message);}});
   $("#duelForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/duels",{method:"POST",body:JSON.stringify({opponent_id:$("#duelOpponent").value.trim()})});$("#duelOpponent").value="";say("Défi envoyé.");await community();}catch(err){say("Défi impossible : "+err.message);}});
   $("#commentForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/matches/"+encodeURIComponent($("#communityMatch").value)+"/comments",{method:"POST",body:JSON.stringify({body:$("#communityComment").value.trim()})});$("#communityComment").value="";say("Commentaire publié.");await loadComments();}catch(err){say("Commentaire impossible : "+err.message);}});
