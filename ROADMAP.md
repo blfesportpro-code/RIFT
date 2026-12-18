@@ -16,7 +16,7 @@ Ce fichier suit l'avancement du projet. Les cases ne sont cochées qu'une fois l
 - [ ] Retirer les données fictives de la version publique
 
 ## Phase 2 — Backend et données
-- [ ] Définir le schéma de base de données
+- [x] Rédiger une première version du schéma de base de données (`database/schema.sql`)\n- [x] Documenter le contrat API et les règles de sécurité (`docs/api-contract.md`)\n- [ ] Valider le schéma et les règles métier encore ouvertes
 - [ ] Créer la base Cloudflare D1
 - [ ] Développer l'API Cloudflare Workers
 - [ ] Stocker les logos et médias
