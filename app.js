@@ -14,10 +14,11 @@ const matches=[
 ];
 let activeFilter='all',rankMode='points',predictions={};
 try{predictions=JSON.parse(localStorage.getItem('rift-picks')||'{}');if(!predictions||typeof predictions!=='object'||Array.isArray(predictions))predictions={}}catch{predictions={}}
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+window.RIFT_DATA={teams,matches,predictions};
+const $=s=>document.querySelector(s), $=s=>[...document.querySelectorAll(s)];
 const team=id=>teams.find(t=>t.id===id);
 function logo(t){return `<span class="team-logo" style="background:${t.color}" aria-hidden="true">${t.tag}</span>`}
-function matchStatus(m){return Date.now()>=new Date(m.startAt).getTime()?'closed':'open'}
+function matchStatus(m){if(m.status==='live')return 'live';if(m.status==='done'||m.status==='completed')return 'done';return Date.now()>=new Date(m.startAt).getTime()?'closed':'open'}
 function matchDate(m){const d=new Date(m.startAt);return new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'short'}).format(d)+' · '+new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit'}).format(d)}
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
 function renderHome(){
@@ -26,9 +27,9 @@ function renderHome(){
  $('#featuredTeams').innerHTML=teams.slice(0,3).map(t=>`<div class="featured-team">${logo(t)}<div><b>${t.name}</b><small>${t.elo} ELO</small></div></div>`).join('');
 }
 function renderMatches(){
- let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='done'&&matchStatus(m)==='closed'));
+ let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='live'&&matchStatus(m)==='live')||(activeFilter==='done'&&matchStatus(m)==='done'));
  if($('#matchSort')?.value==='popular')list.sort((a,b)=>b.popular-a.popular);else list.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
- $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),pick=predictions[m.id],status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${m.event}</span><span class="match-state">${status==='open'?'● PRONOSTICS OUVERTS':'PRONOSTICS FERMÉS'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${a.name}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${b.name}</b><small>${b.elo} ELO</small></div></div><div class="vote-label"><span>${a.name} · ${m.votes[0]}%</span><span>${m.votes[1]}% · ${b.name}</span></div><div class="vote-bar"><span class="vote-a" style="width:${m.votes[0]}%"></span><span class="vote-b"></span></div><div class="pick-row"><button class="pick-btn ${pick===a.id?'selected':''}" data-pick="${m.id}" data-team="${a.id}" ${status!=='open'?'disabled':''}>Victoire ${a.tag}</button><button class="pick-btn ${pick===b.id?'selected':''}" data-pick="${m.id}" data-team="${b.id}" ${status!=='open'?'disabled':''}>Victoire ${b.tag}</button></div><div class="card-foot"><span>${matchDate(m)}</span><span>${m.format} · tendances fictives</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Reviens bientôt pour découvrir les prochaines rencontres.</p></div>';
+ $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),pick=predictions[m.id],status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${m.event}</span><span class="match-state">${status==='open'?'● PRONOSTICS OUVERTS':status==='live'?'● EN DIRECT':status==='done'?'TERMINÉ':'PRONOSTICS FERMÉS'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${a.name}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${b.name}</b><small>${b.elo} ELO</small></div></div><div class="vote-label"><span>${a.name} · ${m.votes[0]}%</span><span>${m.votes[1]}% · ${b.name}</span></div><div class="vote-bar"><span class="vote-a" style="width:${m.votes[0]}%"></span><span class="vote-b"></span></div><div class="pick-row"><button class="pick-btn ${pick===a.id?'selected':''}" data-pick="${m.id}" data-team="${a.id}" ${status!=='open'?'disabled':''}>Victoire ${a.tag}</button><button class="pick-btn ${pick===b.id?'selected':''}" data-pick="${m.id}" data-team="${b.id}" ${status!=='open'?'disabled':''}>Victoire ${b.tag}</button></div><div class="card-foot"><span>${matchDate(m)}</span><span>${m.format} · tendances fictives</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Reviens bientôt pour découvrir les prochaines rencontres.</p></div>';
  $('[data-pick]').forEach(btn=>btn.addEventListener('click',()=>{const match=matches.find(m=>String(m.id)===btn.dataset.pick);if(!match||matchStatus(match)!=='open'){toast('Les pronostics de ce match sont fermés.');renderMatches();return;}predictions[btn.dataset.pick]=btn.dataset.team;try{localStorage.setItem('rift-picks',JSON.stringify(predictions));toast('Pronostic enregistré sur cet appareil (démo).')}catch{toast('Stockage indisponible : pronostic non conservé.')}renderMatches()}));
 }
 function renderTeams(){
@@ -80,8 +81,8 @@ document.addEventListener('keydown',e=>{
  }
 });
 $('.brand').addEventListener('click',e=>{e.preventDefault();navigate('home')});
-$('#loginBtn').addEventListener('click',()=>toast('La connexion Discord sera activée lors du branchement du bot et de l’API.'));
-$('#profileLogin').addEventListener('click',()=>toast('Connexion Discord non activée dans cette maquette.'));
+$('#loginBtn').addEventListener('click',async()=>{if(window.RIFT_API?.ready){if(window.RIFT_API.user){await window.RIFT_API.logout()}else window.RIFT_API.login()}else toast('Connexion Discord en attente de configuration du Worker.');});
+$('#profileLogin').addEventListener('click',()=>window.RIFT_API?.ready?window.RIFT_API.login():toast('Connexion Discord en attente de configuration du Worker.'));
 $('#globalSearch').addEventListener('input',e=>{
  const q=e.target.value.trim();
  if(!$('#page-teams').classList.contains('active'))navigate('teams');
@@ -90,3 +91,4 @@ $('#globalSearch').addEventListener('input',e=>{
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#globalSearch').focus()}});
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 renderHome();renderMatches();renderTeams();renderRanking();
+if(window.RIFT_API?.ready){window.RIFT_API.sync().then(()=>{renderHome();renderMatches();renderTeams();renderRanking();}).catch(()=>toast('API RIFT indisponible : affichage de démonstration conservé.'));}
