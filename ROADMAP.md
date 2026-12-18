@@ -6,7 +6,8 @@ Ce fichier suit l'avancement du projet. Les cases ne sont cochées qu'une fois l
 - [x] Prototype initial : accueil, matchs, équipes, classements, actualités, profil et récompenses
 - [x] Thème clair / sombre
 - [x] Première adaptation mobile
-- [ ] Audit et correction de toutes les pages
+- [x] Audit initial du front-end et correction des défauts évidents
+- [ ] Audit visuel complet sur navigateurs et appareils réels
 - [ ] Finaliser l'affichage mobile et tablette
 - [ ] Ajouter les vrais visuels et logos
 - [ ] Configurer et tester GitHub Pages
