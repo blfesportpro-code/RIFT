@@ -23,4 +23,11 @@ self.addEventListener('fetch', event => {
     if (response.ok) { const copy = response.clone(); caches.open(CACHE_NAME).then(cache => cache.put(request, copy)); }
     return response;
   })));
-});
+});  if (new URL(request.url).pathname.endsWith("/config.js")) {
+    event.respondWith(fetch(request).then(response => {
+      if (response.ok) { const copy = response.clone(); caches.open(CACHE_NAME).then(cache => cache.put(request, copy)); }
+      return response;
+    }).catch(() => caches.match(request)));
+    return;
+  }
+
