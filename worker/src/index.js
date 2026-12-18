@@ -189,8 +189,8 @@ async function api(request,env,url) {
     if(env.DISCORD_RESULTS_CHANNEL_ID&&data.channel_id!==env.DISCORD_RESULTS_CHANNEL_ID)return json({error:"wrong_results_channel"},403);
     const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(data.match_id).first();
     if(!match||match.status!=="scheduled")return json({error:"match_not_available"},404);
-    const author=await env.DB.prepare("SELECT id FROM users WHERE discord_id=?").bind(data.discord_id).first();
-    if(!author)return json({error:"discord_account_not_linked"},403);
+    const author=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(data.discord_id).first();
+    if(!author||author.is_suspended)return json({error:"discord_account_not_linked_or_suspended"},403);
     const member=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL").bind(match.team_a_id,match.team_b_id,author.id).first();
     if(!member)return json({error:"not_a_team_member"},403);
     const a=Number(data.score_a),b=Number(data.score_b),max=match.format==="BO3"?2:match.format==="BO5"?3:4;
