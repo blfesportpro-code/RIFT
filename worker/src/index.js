@@ -269,7 +269,7 @@ async function api(request,env,url) {
     if(method==="GET"&&path==="/api/admin/teams"){const rows=await env.DB.prepare("SELECT t.*,u.username AS creator FROM teams t JOIN users u ON u.id=t.created_by_user_id WHERE t.verification_status='pending' ORDER BY t.created_at LIMIT 100").all();return json({teams:rows.results});}
     if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
     const verify=path.match(/^\/api\/admin\/teams\/([^/]+)\/verify$/);
-    if(method==="POST"&&verify){const data=await body(request);const status=data.status==="verified"?"verified":"rejected";await env.DB.prepare("UPDATE teams SET verification_status=?,updated_at=? WHERE id=?").bind(status,now(),verify[1]).run();return json({ok:true,status});}
+    if(method==="POST"&&verify){const data=await body(request);const status=data.status==="verified"?"verified":"rejected";const timestamp=now();await env.DB.prepare("UPDATE teams SET verification_status=?,updated_at=? WHERE id=?").bind(status,timestamp,verify[1]).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"team_"+status,"team",verify[1],timestamp).run();return json({ok:true,status});}
     const result=path.match(/^\/api\/admin\/results\/([^/]+)\/validate$/);
     if(method==="POST"&&result){
       const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
@@ -305,6 +305,14 @@ async function api(request,env,url) {
       await discordMessage(env,"Résultat officiel RIFT : "+res.team_a_score+"–"+res.team_b_score+". Classements et points de pronostics mis à jour.");
       return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty,elo:{team_a:nextA,team_b:nextB}});
     }
+    const suspend=path.match(/^\/api\/admin\/users\/([^/]+)\/suspend$/);
+    if(method==="POST"&&suspend){const data=await body(request);const value=data.suspended?1:0;await env.DB.prepare("UPDATE users SET is_suspended=?,updated_at=? WHERE id=?").bind(value,now(),suspend[1]).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,value?"suspend_user":"unsuspend_user","user",suspend[1],now()).run();return json({ok:true,suspended:!!value});}
+    const resolve=path.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/);
+    if(method==="POST"&&resolve){const data=await body(request),status=data.status==="dismissed"?"dismissed":"resolved";await env.DB.prepare("UPDATE reports SET status=?,resolved_at=? WHERE id=?").bind(status,now(),resolve[1]).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"report_"+status,"report",resolve[1],now()).run();return json({ok:true,status});}
+    if(method==="GET"&&path==="/api/admin/audit"){const rows=await env.DB.prepare("SELECT a.*,u.username AS actor FROM audit_log a LEFT JOIN users u ON u.id=a.actor_user_id ORDER BY a.created_at DESC LIMIT 100").all();return json({events:rows.results});}
+    if(method==="POST"&&path==="/api/admin/news"){const data=await body(request);if(typeof data.title!=="string"||typeof data.summary!=="string"||typeof data.body!=="string"||data.title.length>120||data.summary.length>300||data.body.length>10000)return json({error:"invalid_news"},400);const newsId=id();await env.DB.prepare("INSERT INTO news(id,title,summary,body,author_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(newsId,data.title.trim(),data.summary.trim(),data.body.trim(),user.id,now(),now()).run();return json({id:newsId},201);}
+    const publish=path.match(/^\/api\/admin\/news\/([^/]+)\/publish$/);
+    if(method==="POST"&&publish){await env.DB.prepare("UPDATE news SET published=1,published_at=?,updated_at=? WHERE id=?").bind(now(),now(),publish[1]).run();return json({ok:true});}
     if(method==="GET"&&path==="/api/admin/reports"){const rows=await env.DB.prepare("SELECT * FROM reports WHERE status='open' ORDER BY created_at LIMIT 100").all();return json({reports:rows.results});}
   }
   return json({error:"not_found"},404);
