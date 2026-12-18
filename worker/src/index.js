@@ -46,7 +46,7 @@ async function session(request,env) {
   try {
     const data=JSON.parse(raw);
     if(data.exp<now()) return null;
-    return await env.DB.prepare("SELECT id,discord_id,username,avatar_url,is_suspended FROM users WHERE id=?").bind(data.uid).first();
+    return await env.DB.prepare("SELECT id,discord_id,username,display_name,bio,favorite_team_id,avatar_url,is_suspended FROM users WHERE id=?").bind(data.uid).first();
   } catch { return null; }
 }
 function requireUser(user) { if(!user) throw Object.assign(new Error("authentication_required"),{status:401}); if(user.is_suspended) throw Object.assign(new Error("account_suspended"),{status:403}); }
@@ -189,12 +189,14 @@ async function api(request,env,url) {
     return json({teams:rows.results});
   }
   if(method==="GET"&&path==="/api/rankings/teams") {
-    const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 1 ELSE 0 END) AS wins,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score<r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score<r.team_a_score)) THEN 1 ELSE 0 END) AS losses,SUM(CASE WHEN r.status='official' THEN CASE WHEN m.team_a_id=t.id THEN r.team_a_score-r.team_b_score ELSE r.team_b_score-r.team_a_score END ELSE 0 END) AS diff,COALESCE((SELECT rating_after FROM team_rating_history th WHERE th.team_id=t.id ORDER BY created_at DESC LIMIT 1),1500) AS elo FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' GROUP BY t.id ORDER BY points DESC,played DESC").all();
-    return json({teams:rows.results});
+    const period=url.searchParams.get("period"),since=period==="month"?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).getTime():0;
+    const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 1 ELSE 0 END) AS wins,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score<r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score<r.team_a_score)) THEN 1 ELSE 0 END) AS losses,SUM(CASE WHEN r.status='official' THEN CASE WHEN m.team_a_id=t.id THEN r.team_a_score-r.team_b_score ELSE r.team_b_score-r.team_a_score END ELSE 0 END) AS diff,COALESCE((SELECT rating_after FROM team_rating_history th WHERE th.team_id=t.id ORDER BY created_at DESC LIMIT 1),1500) AS elo FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' AND (m.scheduled_at IS NULL OR m.scheduled_at>=?) GROUP BY t.id ORDER BY points DESC,played DESC").bind(since).all();
+    return json({teams:rows.results,period:period==="month"?"month":"all"});
   }
   if(method==="GET"&&path==="/api/rankings/predictors") {
-    const rows=await env.DB.prepare("SELECT u.id,u.username,u.avatar_url,COALESCE(p.prediction_points,0) AS points,COUNT(DISTINCT pr.id) AS predictions,COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN pr.id END) AS scored FROM users u LEFT JOIN user_progress p ON p.user_id=u.id LEFT JOIN predictions pr ON pr.user_id=u.id LEFT JOIN prediction_awards a ON a.prediction_id=pr.id GROUP BY u.id ORDER BY points DESC LIMIT 100").all();
-    return json({users:rows.results});
+    const period=url.searchParams.get("period"),since=period==="month"?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).getTime():0;
+    const rows=await env.DB.prepare("SELECT u.id,u.username,u.avatar_url,COALESCE(SUM(CASE WHEN a.awarded_at>=? THEN a.points_awarded ELSE 0 END),0) AS points,COUNT(DISTINCT CASE WHEN pr.created_at>=? THEN pr.id END) AS predictions,COUNT(DISTINCT CASE WHEN a.awarded_at>=? THEN pr.id END) AS scored FROM users u LEFT JOIN predictions pr ON pr.user_id=u.id LEFT JOIN prediction_awards a ON a.prediction_id=pr.id GROUP BY u.id ORDER BY points DESC LIMIT 100").bind(since,since,since).all();
+    return json({users:rows.results,period:period==="month"?"month":"all"});
   }
   const user=await session(request,env);
   if(method==="GET"&&path==="/api/me") { if(!user)return json({user:null}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(user.id).first(); return json({user,progress,stats,is_admin:isAdmin(user,env)}); }
