@@ -184,7 +184,7 @@ async function api(request,env,url) {
     return json({users:rows.results});
   }
   const user=await session(request,env);
-  if(method==="GET"&&path==="/api/me") { if(!user)return json({user:null}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); return json({user,progress}); }
+  if(method==="GET"&&path==="/api/me") { if(!user)return json({user:null}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(user.id).first(); return json({user,progress,stats}); }
   if(method==="POST"&&path==="/api/auth/logout") return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"});
   if(method==="GET"&&path==="/api/me/predictions") {requireUser(user);const rows=await env.DB.prepare("SELECT p.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM predictions p JOIN matches m ON m.id=p.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(user.id).all();return json({predictions:rows.results});}
   const pred=path.match(/^\/api\/matches\/([^/]+)\/prediction$/);
