@@ -25,8 +25,8 @@ function cookie(request,name) {
   const part=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="));
   return part?decodeURIComponent(part.slice(name.length+1)):null;
 }
-function cookieHeader(name,value,maxAge) {
-  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+function cookieHeader(name,value,maxAge,sameSite="Lax") {
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=${sameSite}; Max-Age=${maxAge}`;
 }
 function cors(request,env) {
   const origin=request.headers.get("Origin");
@@ -234,7 +234,7 @@ async function api(request,env,url) {
 }
 export default {
  async fetch(request,env) {
-  const url=new URL(request.url),origin=cors(request,env)||{};\n  if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
+  const url=new URL(request.url),origin=cors(request,env)||{};\n  if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);\n  if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...origin,"access-control-allow-methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","access-control-allow-headers":"Content-Type","access-control-max-age":"86400"}});
   try {
    if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
