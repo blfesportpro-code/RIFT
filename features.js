@@ -103,4 +103,16 @@
   $("#predictorPeriod")?.addEventListener("change",rewards);
   window.addEventListener("rift:ready",refresh);
   if(api()?.ready)setTimeout(refresh,1000);
+  let searchTimer;
+  $("#globalSearch")?.addEventListener("input",()=>{
+    clearTimeout(searchTimer);const q=$("#globalSearch").value.trim(),box=$("#searchResults");
+    if(!box)return;if(q.length<2||!api()?.ready){box.hidden=true;return;}
+    searchTimer=setTimeout(async()=>{try{const data=await api().request("/api/search?q="+encodeURIComponent(q));const rows=[];
+      (data.teams||[]).forEach(t=>rows.push({type:"teams",id:t.id,label:t.name,kind:"Équipe"}));
+      (data.matches||[]).forEach(m=>rows.push({type:"matches",id:m.id,label:m.team_a_name+" vs "+m.team_b_name,kind:"Match"}));
+      (data.news||[]).forEach(n=>rows.push({type:"news",id:n.id,label:n.title,kind:"Actualité"}));
+      box.innerHTML=rows.length?rows.map(x=>'<button class="search-result" data-search-page="'+esc(x.type)+'" data-search-id="'+esc(x.id)+'"><small>'+esc(x.kind)+'</small><b>'+esc(x.label)+'</b></button>').join(""):empty("Aucun résultat.");box.hidden=false;
+    }catch{box.hidden=true;}},180);
+  });
+  document.addEventListener("click",e=>{const result=e.target.closest("[data-search-page]");if(!result)return;const page=result.dataset.searchPage;document.querySelector("[data-page=\""+page+"\"]")?.click();if(page==="teams"){const card=document.querySelector('[data-team="'+CSS.escape(result.dataset.searchId)+'"]');card?.click();}$("#searchResults").hidden=true;});
 })();
