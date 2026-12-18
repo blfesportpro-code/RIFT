@@ -12,7 +12,7 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Base PWA : manifeste, icône et service worker
 - [ ] Audit visuel complet sur navigateurs et appareils réels
 - [ ] Finaliser les logos et visuels réels
-- [ ] Activer GitHub Pages et valider le déploiement
+- [x] Déployer le site avec GitHub Actions sur GitHub Pages\n- [ ] Vérifier le rendu visuel sur navigateurs et appareils réels
 
 ## 2. Backend et données
 - [x] Schéma relationnel et migrations D1
