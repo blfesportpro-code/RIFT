@@ -1,0 +1,13 @@
+name = "rift-api"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rift-production"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+SITE_ORIGIN = "https://YOUR_GITHUB_PAGES_DOMAIN"
+OAUTH_REDIRECT_URI = "https://YOUR_WORKER_DOMAIN/auth/discord/callback"
