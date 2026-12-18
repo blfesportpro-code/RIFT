@@ -216,6 +216,8 @@ async function api(request,env,url) {
   if(path.startsWith("/api/admin/")) {
     requireUser(user);if(!isAdmin(user,env))return json({error:"admin_required"},403);
     if(method==="GET"&&path==="/api/admin/overview"){const [teams,matches,results,reports,users]=await Promise.all(["SELECT COUNT(*) n FROM teams","SELECT COUNT(*) n FROM matches","SELECT COUNT(*) n FROM match_results WHERE status='pending_review'","SELECT COUNT(*) n FROM reports WHERE status='open'","SELECT COUNT(*) n FROM users"].map(q=>env.DB.prepare(q).first()));return json({teams:teams.n,matches:matches.n,pending_results:results.n,open_reports:reports.n,users:users.n});}
+    if(method==="GET"&&path==="/api/admin/teams"){const rows=await env.DB.prepare("SELECT t.*,u.username AS creator FROM teams t JOIN users u ON u.id=t.created_by_user_id WHERE t.verification_status='pending' ORDER BY t.created_at LIMIT 100").all();return json({teams:rows.results});}
+    if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
     const verify=path.match(/^\/api\/admin\/teams\/([^/]+)\/verify$/);
     if(method==="POST"&&verify){const data=await body(request);const status=data.status==="verified"?"verified":"rejected";await env.DB.prepare("UPDATE teams SET verification_status=?,updated_at=? WHERE id=?").bind(status,now(),verify[1]).run();return json({ok:true,status});}
     const result=path.match(/^\/api\/admin\/results\/([^/]+)\/validate$/);
