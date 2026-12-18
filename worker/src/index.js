@@ -99,6 +99,18 @@ async function discordInteraction(request,env) {
   if(interaction.type===1) return json({type:1});
   if(interaction.type===2) {
     const command=interaction.data.name;
+    if(command==="verifier-equipe"||command==="valider-resultat"){
+      const discordId=interaction.member?.user?.id||interaction.user?.id;
+      const admin=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
+      if(!admin||!isAdmin(admin,env))return interactionResponse(4,{content:"Commande réservée aux administrateurs RIFT.",flags:64});
+      const options=Object.fromEntries((interaction.data.options||[]).map(o=>[o.name,o.value]));
+      const token=await sign(JSON.stringify({uid:admin.id,exp:now()+60000}),env.SESSION_SECRET);
+      const target=command==="verifier-equipe"?"/api/admin/teams/"+encodeURIComponent(options.team_id)+"/verify":"/api/admin/results/"+encodeURIComponent(options.result_id)+"/validate";
+      const request=new Request("https://internal"+target,{method:"POST",headers:{"content-type":"application/json","cookie":"rift_session="+encodeURIComponent(token)},body:JSON.stringify(command==="verifier-equipe"?{status:options.status}:{})});
+      const response=await api(request,env,new URL(request.url));
+      const data=await response.json();
+      return interactionResponse(4,{content:response.ok?(command==="verifier-equipe"?"Décision équipe enregistrée.":"Résultat validé et classement actualisé."):"Action refusée : "+(data.error||"erreur"),flags:64});
+    }
     const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
     const input=(custom_id,label,style=1,required=true,placeholder="")=>({type:1,components:[{type:4,custom_id,label,style,required,max_length:style===2?1000:100,placeholder}]});
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[input("name","Nom de l'équipe"),input("logo","URL du logo (facultatif)",1,false)]);
