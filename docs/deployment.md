@@ -50,6 +50,7 @@ npx wrangler secret put DISCORD_CLIENT_SECRET
 npx wrangler secret put DISCORD_PUBLIC_KEY
 npx wrangler secret put SESSION_SECRET
 npx wrangler secret put ADMIN_DISCORD_IDS
+npx wrangler secret put DISCORD_BOT_TOKEN
 ```
 
 Pour `ADMIN_DISCORD_IDS`, fournir les identifiants Discord des administrateurs, séparés par des virgules.
@@ -77,7 +78,7 @@ Dans `config.js`, remplacer :
 - `apiBase` par l'URL HTTPS du Worker.
 - `discordInvite` par le lien d'invitation du serveur RIFT.
 
-Dans `worker/wrangler.toml`, remplacer `SITE_ORIGIN` par l'origine exacte du site (sans chemin) et `OAUTH_REDIRECT_URI` par l'URL du callback Worker. Redéployer après modification des variables publiques.
+Dans `worker/wrangler.toml`, remplacer `DISCORD_ANNOUNCEMENTS_CHANNEL_ID` par l’identifiant du salon d’annonces. Dans `worker/wrangler.toml`, remplacer `SITE_ORIGIN` par l'origine exacte du site (sans chemin) et `OAUTH_REDIRECT_URI` par l'URL du callback Worker. Redéployer après modification des variables publiques.
 
 **Conseil important pour les cookies de connexion :** utiliser un domaine personnalisé pour le site et un sous-domaine API du même domaine (par exemple `rift.example` et `api.rift.example`). Les navigateurs peuvent bloquer les cookies tiers si le site reste sur `github.io` et l'API sur `workers.dev`.
 
