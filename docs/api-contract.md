@@ -1,67 +1,94 @@
-# RIFT — Contrat API (proposition)
+# RIFT — Contrat API
 
-Ce document prépare le branchement des Workers Cloudflare et de D1. Il ne signifie pas que l'API est déjà déployée.
+Le Worker est codé dans `worker/src/index.js`. Les routes décrites ici sont implémentées dans le dépôt, mais elles ne sont disponibles qu'après déploiement et configuration de D1/Cloudflare.
 
-## Règles générales
+## Généralités
 
-- Réponses JSON avec dates Unix en millisecondes UTC.
-- Les routes publiques ne renvoient que des données publiables.
-- Toute écriture vérifie la session, les permissions et la validation métier côté serveur.
-- Les secrets Discord et les clés internes ne sont jamais envoyés au navigateur.
-- Les points de pronostics sont virtuels : aucun paiement, dépôt ou retrait.
-- Les opérations Discord doivent être idempotentes (un même événement ne doit pas créer deux enregistrements).
+- JSON en entrée/sortie.
+- Horodatages Unix en millisecondes UTC.
+- Sessions Discord signées côté Worker.
+- Écritures authentifiées et contrôlées côté serveur.
+- Les points RIFT sont strictement virtuels, sans valeur monétaire.
+- Les résultats restent en attente jusqu'à validation administrative.
 
 ## Routes publiques
 
-| Méthode | Route | Usage |
+| Méthode | Route | Fonction |
 |---|---|---|
-| GET | /api/health | État minimal de l'API |
-| GET | /api/matches | Matchs filtrables par statut et période |
-| GET | /api/matches/:id | Détail d'un match et résultat officiel |
-| GET | /api/teams | Liste des équipes vérifiées |
-| GET | /api/teams/:id | Détail public d'une équipe |
-| GET | /api/rankings/teams | Classements officiels et ELO |
-| GET | /api/rankings/predictors | Classements des pronostiqueurs |
+| GET | `/api/health` | Santé de l'API |
+| GET | `/api/matches` | Calendrier et résultats |
+| GET | `/api/matches/:id` | Détail d'un match |
+| GET | `/api/teams` | Équipes vérifiées |
+| GET | `/api/teams/:id` | Fiche équipe, roster et matchs |
+| GET | `/api/search?q=` | Recherche équipes, matchs et actualités |
+| GET | `/api/news` | Actualités publiées |
+| GET | `/api/shop` | Articles de la boutique virtuelle |
+| GET | `/api/rankings/teams?period=all|month` | Classement équipes |
+| GET | `/api/rankings/predictors?period=all|month` | Classement pronostiqueurs |
+| GET | `/api/users/:id/public-profile` | Statistiques publiques de pronostics |
 
-## Routes authentifiées
+## Routes de compte
 
-| Méthode | Route | Usage |
+| Méthode | Route | Fonction |
 |---|---|---|
-| GET | /api/me | Profil du compte connecté |
-| GET | /api/me/predictions | Historique des pronostics personnels |
-| PUT | /api/matches/:id/prediction | Créer ou modifier un pronostic avant le verrouillage |
-| POST | /api/teams | Demander l'inscription d'une équipe |
-| PATCH | /api/teams/:id | Modifier une équipe si autorisé |
-| PUT | /api/teams/:id/roster | Publier une nouvelle version du roster |
-| POST | /api/matches | Publier un match depuis une équipe vérifiée |
-| POST | /api/matches/:id/result | Soumettre un résultat à vérifier |
+| GET | `/api/me` | Profil, progression et statistiques |
+| PATCH | `/api/me/profile` | Pseudo, bio et équipe favorite |
+| POST | `/api/auth/logout` | Déconnexion |
+| GET | `/api/me/predictions` | Historique personnel |
+| PUT | `/api/matches/:id/prediction` | Créer/modifier un pronostic avant fermeture |
+| GET | `/api/me/notifications` | Notifications |
+| GET | `/api/me/progression` | XP, niveaux, badges, défis, inventaire |
+| POST | `/api/me/challenges/:id/claim` | Récupérer une récompense de défi |
+| POST | `/api/me/shop/purchase` | Acheter un élément virtuel |
+| GET/POST | `/api/me/friends` | Liste et demande d'amis |
+| POST | `/api/me/friends/accept` | Accepter une demande |
+| GET/POST | `/api/me/duels` | Liste et création de défis |
+| POST | `/api/me/duels/accept` | Accepter un défi |
+| POST | `/api/me/reactions` | Réagir à un contenu |
+| POST | `/api/me/reports` | Signaler un contenu |
+| GET/POST | `/api/:type/:id/comments` | Lire et publier des commentaires |
 
-## Routes réservées au bot / à l'administration
+## Administration
 
-Les routes internes ne sont pas accessibles au navigateur. Elles exigent une authentification serveur-à-serveur et des permissions dédiées.
+Toutes les routes `/api/admin/*` nécessitent un compte présent dans le secret `ADMIN_DISCORD_IDS`.
 
-- Synchroniser les événements Discord.
-- Enregistrer les messages de résultats et dédupliquer leurs identifiants.
-- Valider ou rejeter une équipe et un résultat.
-- Corriger une donnée avec une entrée obligatoire dans `audit_log`.
+- `GET /api/admin/overview` : indicateurs globaux.
+- `GET /api/admin/teams` : équipes en attente.
+- `POST /api/admin/teams/:id/verify` : vérifier ou refuser une équipe.
+- `GET /api/admin/results` : résultats en attente.
+- `POST /api/admin/results/:id/validate` : officialiser un résultat, calculer ELO et récompenses.
+- `PATCH /api/admin/results/:id` : corriger un résultat non officiel.
+- `POST /api/admin/results/:id/reject` : refuser un résultat en attente.
+- `PATCH /api/admin/matches/:id/status` : programmer, passer en direct ou annuler un match.
+- `GET /api/admin/reports` et `POST /api/admin/reports/:id/resolve` : modération.
+- `POST /api/admin/users/:id/suspend` : suspendre/réactiver un compte.
+- `GET /api/admin/audit` : journal des actions.
+- `POST /api/admin/news` et `POST /api/admin/news/:id/publish` : rédiger et publier une actualité.
 
-## Règles métier à faire appliquer côté serveur
+## Discord
 
-1. Un pronostic concerne une seule des deux équipes du match.
-2. Le verrouillage intervient à l'heure exacte de début, comparée avec l'horloge serveur.
-3. Un utilisateur ne peut avoir qu'un pronostic par match ; il peut le modifier avant le verrouillage.
-4. Seuls les résultats officiels déclenchent les classements et les récompenses.
-5. Les matchs amicaux sont inclus dans le classement équipe, conformément à la décision du projet.
-6. Le classement officiel attribue 3 points par victoire ; le classement ELO reste séparé.
-7. Une requête répétée avec le même identifiant Discord ne doit pas créer de doublon.
+- OAuth : `GET /auth/discord` puis `GET /auth/discord/callback`.
+- Interactions slash : `POST /discord/interactions`, signature Ed25519 vérifiée.
+- Résultats par message : `POST /internal/discord/results`, protégé par `RIFT_BOT_WEBHOOK_SECRET` et limité au salon configuré.
+- Le bot Gateway vérifie l'identité Discord liée, l'appartenance à l'une des équipes, le score et l'identifiant de message.
 
-## Sécurité minimale
+## Règles métier
 
-- OAuth Discord avec validation de `state`, URL de redirection strictement autorisée et session sécurisée côté serveur.
-- Demander uniquement le scope Discord nécessaire à l'identification.
-- Cookies `HttpOnly`, `Secure`, `SameSite` et protection CSRF adaptée.
-- CORS limité au domaine officiel du site.
-- Limitation de débit sur connexion, pronostics, inscriptions et soumissions de résultats.
-- Requêtes SQL paramétrées, validation stricte des champs et limites de taille.
-- Vérification des rôles et de l'appartenance à l'équipe à chaque opération.
-- Journalisation des actions administratives sans stocker de jetons ni de secrets.
+1. Un utilisateur ne peut avoir qu'un pronostic par match ; il peut le modifier avant le verrouillage.
+2. Le Worker compare l'heure exacte de début avec son horloge serveur.
+3. Les pronostics portent sur le vainqueur, pas sur un pari en argent.
+4. Seuls les résultats officiels déclenchent les points, le classement et les variations ELO.
+5. Le classement officiel attribue 3 points par victoire.
+6. L'ELO démarre à 1500 avec K=32.
+7. Le bonus de pronostic dépend de la difficulté communautaire : 10 points de base + jusqu'à 20 points.
+8. Les actions de validation et de correction sont enregistrées dans `audit_log`.
+
+## Sécurité et limites connues
+
+- OAuth utilise le scope Discord `identify`, un `state` signé et des cookies sécurisés.
+- Les interactions Discord sont vérifiées avec la Public Key hexadécimale.
+- CORS est limité à `SITE_ORIGIN`; les écritures navigateur contrôlent aussi l'origine.
+- Les secrets ne sont jamais intégrés au frontend.
+- Les requêtes D1 sont paramétrées et les tailles JSON limitées.
+- Les limites de débit, l'observabilité, les sauvegardes et les tests de charge doivent encore être configurés en production.
+- La confirmation adverse des matchs, les forfaits, les contestations et la suppression complète de compte restent à finaliser.
