@@ -170,7 +170,7 @@ async function discordInteraction(request,env) {
       }
       if(name==="rift:result:submit") {
         const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(fields.match_id).first();
-        if(!match) return interactionResponse(4,{content:"Match introuvable.",flags:64});
+        if(!match||!["scheduled","live"].includes(match.status)) return interactionResponse(4,{content:"Match introuvable ou terminé.",flags:64});
         const member=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL").bind(match.team_a_id,match.team_b_id,user.id).first();
         if(!member&&!isAdmin(user,env)) return interactionResponse(4,{content:"Seuls les membres des équipes concernées peuvent soumettre le résultat.",flags:64});
         const sa=Number(fields.score_a),sb=Number(fields.score_b);
@@ -189,7 +189,7 @@ async function api(request,env,url) {
     const data=await body(request);
     if(env.DISCORD_RESULTS_CHANNEL_ID&&data.channel_id!==env.DISCORD_RESULTS_CHANNEL_ID)return json({error:"wrong_results_channel"},403);
     const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(data.match_id).first();
-    if(!match||match.status!=="scheduled")return json({error:"match_not_available"},404);
+    if(!match||!["scheduled","live"].includes(match.status))return json({error:"match_not_available"},404);
     const author=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(data.discord_id).first();
     if(!author||author.is_suspended)return json({error:"discord_account_not_linked_or_suspended"},403);
     const member=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL").bind(match.team_a_id,match.team_b_id,author.id).first();
