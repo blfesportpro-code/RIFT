@@ -82,6 +82,7 @@ document.addEventListener('keydown',e=>{
  }
 });
 $('.brand').addEventListener('click',e=>{e.preventDefault();navigate('home')});
+$('#discordCommunity')?.addEventListener('click',e=>{e.preventDefault();const invite=window.RIFT_CONFIG?.discordInvite||'';if(invite&&!invite.includes('REPLACE_WITH_INVITE'))location.href=invite;else toast('Le lien du serveur Discord sera ajouté dans config.js.');});
 $('#loginBtn').addEventListener('click',async()=>{if(window.RIFT_API?.ready){if(window.RIFT_API.user){await window.RIFT_API.logout()}else window.RIFT_API.login()}else toast('Connexion Discord en attente de configuration du Worker.');});
 $('#profileLogin').addEventListener('click',()=>window.RIFT_API?.ready?window.RIFT_API.login():toast('Connexion Discord en attente de configuration du Worker.'));
 $('#globalSearch').addEventListener('input',e=>{
