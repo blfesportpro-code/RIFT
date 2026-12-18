@@ -16,7 +16,7 @@
     const [matchData,teamData,rankingData,meData]=await Promise.all([
       request("/api/matches"),request("/api/teams"),request("/api/rankings/teams"),request("/api/me")
     ]);
-    currentUser=meData.user||null;
+    currentUser=meData.user||null;if(currentUser)currentUser.is_admin=!!meData.is_admin;
     const rank=new Map((rankingData.teams||[]).map(t=>[t.id,t]));
     const colors=["linear-gradient(135deg,#7c5cff,#3e2a9c)","linear-gradient(135deg,#29b9cf,#17617b)","linear-gradient(135deg,#ed8c48,#8f3c27)","linear-gradient(135deg,#55b98c,#20634f)","linear-gradient(135deg,#8b91a8,#41465d)"];
     const teams=(teamData.teams||[]).map((t,i)=>{const r=rank.get(t.id)||{};return {id:t.id,name:t.name,tag:initials(t.name),color:colors[i%colors.length],points:Number(r.points||0),elo:Number(r.elo||1500),m:Number(r.played||0),w:0,d:0,diff:0,form:""};});
