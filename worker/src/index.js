@@ -51,6 +51,7 @@ async function session(request,env) {
 }
 function requireUser(user) { if(!user) throw Object.assign(new Error("authentication_required"),{status:401}); if(user.is_suspended) throw Object.assign(new Error("account_suspended"),{status:403}); }
 function isAdmin(user,env) { return !!user && (String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).includes(user.discord_id)); }
+async function discordMessage(env,content){if(!env.DISCORD_BOT_TOKEN||!env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID)return;try{await fetch("https://discord.com/api/v10/channels/"+env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID+"/messages",{method:"POST",headers:{"authorization":"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify({content:String(content).slice(0,1900)})});}catch{}}
 async function discordFetch(path,options={}) {
   return fetch("https://discord.com/api/v10"+path,options);
 }
@@ -281,6 +282,7 @@ async function api(request,env,url) {
         }
       }
       await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
+      await discordMessage(env,"Résultat officiel RIFT : "+res.team_a_score+"–"+res.team_b_score+". Classements et points de pronostics mis à jour.");
       return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty,elo:{team_a:nextA,team_b:nextB}});
     }
     if(method==="GET"&&path==="/api/admin/reports"){const rows=await env.DB.prepare("SELECT * FROM reports WHERE status='open' ORDER BY created_at LIMIT 100").all();return json({reports:rows.results});}
