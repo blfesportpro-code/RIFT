@@ -67,6 +67,7 @@ npx wrangler deploy
 Dans un terminal local, définir temporairement les variables `DISCORD_BOT_TOKEN` et `DISCORD_APPLICATION_ID`, puis exécuter :
 
 ```bash
+cd worker
 node register-commands.mjs
 ```
 
@@ -95,7 +96,7 @@ Dans `config.js`, remplacer :
 - `apiBase` par l'URL HTTPS du Worker.
 - `discordInvite` par le lien d'invitation du serveur RIFT.
 
-Dans `worker/wrangler.toml`, remplacer `DISCORD_ANNOUNCEMENTS_CHANNEL_ID` par l’identifiant du salon d’annonces. Dans `worker/wrangler.toml`, remplacer `SITE_ORIGIN` par l'origine exacte du site (sans chemin) et `OAUTH_REDIRECT_URI` par l'URL du callback Worker. Redéployer après modification des variables publiques.
+Dans `worker/wrangler.toml`, renseigner `DISCORD_ANNOUNCEMENTS_CHANNEL_ID` et `DISCORD_RESULTS_CHANNEL_ID`. Définir `SITE_ORIGIN` comme l'origine exacte du site (sans chemin), `SITE_URL` comme l'URL complète de base du site (avec `/RIFT/` si GitHub Pages utilise un site de projet), et `OAUTH_REDIRECT_URI` comme l'URL du callback Worker. Redéployer après modification.
 
 **Conseil important pour les cookies de connexion :** utiliser un domaine personnalisé pour le site et un sous-domaine API du même domaine (par exemple `rift.example` et `api.rift.example`). Les navigateurs peuvent bloquer les cookies tiers si le site reste sur `github.io` et l'API sur `workers.dev`.
 
