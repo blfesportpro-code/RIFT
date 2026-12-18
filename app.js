@@ -16,7 +16,8 @@ let activeFilter='all',rankMode='points',predictions={};
 try{predictions=JSON.parse(localStorage.getItem('rift-picks')||'{}');if(!predictions||typeof predictions!=='object'||Array.isArray(predictions))predictions={}}catch{predictions={}}
 window.RIFT_DATA={teams,matches,predictions};
 const $=s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s));
-const team=id=>teams.find(t=>t.id===id);\nconst escHTML=value=>String(value??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch]));
+const team=id=>teams.find(t=>t.id===id);
+const escHTML=value=>String(value??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch]));
 function logo(t){return `<span class="team-logo" style="background:${t.color}" aria-hidden="true">${t.logo_url?`<img src="${escHTML(t.logo_url)}" alt="">`:t.tag}</span>`}
 function matchStatus(m){if(m.status==='live')return 'live';if(m.status==='done'||m.status==='completed')return 'done';return Date.now()>=new Date(m.startAt).getTime()?'closed':'open'}
 function matchDate(m){const d=new Date(m.startAt);return new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'short'}).format(d)+' · '+new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit'}).format(d)}
