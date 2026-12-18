@@ -27,11 +27,13 @@
         <button class="nav-link" data-page="teams"><span>⬡</span> Équipes</button>
         <button class="nav-link" data-page="rankings"><span>▤</span> Classements</button>
         <button class="nav-link" data-page="news"><span>▧</span> Actualités</button>
+        <button class="nav-link" data-page="community"><span>♧</span> Communauté</button>
       </nav>
       <div class="side-label side-label-spaced">PERSONNEL</div>
       <nav class="nav">
         <button class="nav-link" data-page="profile"><span>◉</span> Mon profil</button>
         <button class="nav-link" data-page="rewards"><span>✧</span> Récompenses</button>
+        <button class="nav-link" data-page="admin" id="adminNav" hidden><span>⚙</span> Administration</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="discord-card">
@@ -116,12 +118,14 @@
 
       <section class="page" id="page-news">
         <div class="page-title"><div><div class="eyebrow">RESTE INFORMÉ</div><h1>ACTUALITÉS</h1><p>Les annonces et temps forts de la communauté.</p></div></div>
-        <div class="empty-state"><div class="empty-icon">▧</div><h3>LES ACTUALITÉS ARRIVENT</h3><p>Les annonces de la plateforme apparaîtront ici.</p></div>
+        <div class="feature-list" id="newsList"><div class="empty-state"><h3>AUCUNE ACTUALITÉ PUBLIÉE</h3><p>Les annonces officielles apparaîtront ici.</p></div></div>
       </section>
 
       <section class="page" id="page-profile">
         <div class="page-title"><div><div class="eyebrow">TON ESPACE PERSONNEL</div><h1>MON PROFIL</h1><p>Connecte ton compte pour suivre tes performances.</p></div></div>
-        <div class="profile-placeholder panel"><div class="avatar large">?</div><h2>TON HISTOIRE COMMENCE ICI</h2><p>La connexion Discord sera activée avec le bot et l'API du projet.</p><button class="primary-btn" id="profileLogin">Connexion Discord ↗</button></div>
+        <div class="profile-placeholder panel" id="profileSummary"><div class="avatar large">?</div><h2>TON HISTOIRE COMMENCE ICI</h2><p>Connecte ton compte Discord pour afficher tes statistiques.</p><button class="primary-btn" id="profileLogin">Connexion Discord ↗</button></div>
+        <div class="stat-grid" id="profileStats"></div>
+        <div class="content-grid"><section class="panel"><div class="panel-head"><h3>HISTORIQUE DES PRONOSTICS</h3></div><div id="predictionHistory" class="feature-list"></div></section><section class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3></div><div id="notificationList" class="feature-list"></div></section></div>
       </section>
 
       <section class="page" id="page-rewards">
@@ -129,6 +133,19 @@
         <div class="rewards-grid"><article class="reward-card"><span>✧</span><small>PROGRESSION</small><h3>NIVEAUX 1 À 100</h3><p>Gagne de l'expérience grâce à tes pronostics.</p><b>BIENTÔT</b></article><article class="reward-card"><span>♜</span><small>DISTINCTIONS</small><h3>BADGES & TROPHÉES</h3><p>Affiche tes meilleurs accomplissements.</p><b>BIENTÔT</b></article><article class="reward-card"><span>◇</span><small>COLLECTION</small><h3>BOUTIQUE VIRTUELLE</h3><p>Débloque des cadres et éléments de profil.</p><b>BIENTÔT</b></article></div>
       </section>
 
+
+      <section class="page" id="page-community">
+        <div class="page-title"><div><div class="eyebrow">ENSEMBLE SUR RIFT</div><h1>COMMUNAUTÉ</h1><p>Retrouve tes amis, partage tes pronostics et lance des défis.</p></div></div>
+        <div class="content-grid"><section class="panel"><div class="panel-head"><h3>AJOUTER UN AMI</h3></div><form id="friendForm" class="inline-form"><input id="friendDiscordId" placeholder="Identifiant Discord" required><button class="primary-btn">Envoyer</button></form><div id="friendList" class="feature-list"></div></section>
+        <section class="panel"><div class="panel-head"><h3>COMMENTAIRES DE MATCH</h3></div><label class="muted" for="communityMatch">Rencontre</label><select id="communityMatch"></select><form id="commentForm" class="stack-form"><textarea id="communityComment" maxlength="1000" placeholder="Écris un commentaire respectueux..." required></textarea><button class="primary-btn">Publier</button></form><div id="communityComments" class="feature-list"></div></section></div>
+        <section class="panel"><div class="panel-head"><h3>DUELS ENTRE AMIS</h3></div><form id="duelForm" class="inline-form"><input id="duelOpponent" placeholder="ID utilisateur RIFT de ton ami" required><button class="primary-btn">Défier</button></form><div id="duelList" class="feature-list"></div></section>
+      </section>
+      <section class="page" id="page-admin">
+        <div class="page-title"><div><div class="eyebrow">ESPACE SÉCURISÉ</div><h1>ADMINISTRATION</h1><p>Validation des équipes, résultats et signalements.</p></div></div>
+        <div id="adminOverview" class="stat-grid"></div>
+        <div class="content-grid"><section class="panel"><div class="panel-head"><h3>ÉQUIPES À VÉRIFIER</h3></div><div id="pendingTeams" class="feature-list"></div></section><section class="panel"><div class="panel-head"><h3>RÉSULTATS À VALIDER</h3></div><div id="pendingResults" class="feature-list"></div></section></div>
+        <section class="panel"><div class="panel-head"><h3>SIGNALEMENTS</h3></div><div id="adminReports" class="feature-list"></div></section>
+      </section>
       <footer><span>RIFT<span class="brand-dot">.</span> <small>ROCKET LEAGUE HUB</small></span><span>Plateforme communautaire Rocket League</span><span>© 2026 RIFT</span></footer>
     </main>
   </div>
@@ -136,5 +153,6 @@
   <script src="config.js"></script>
   <script src="api-client.js"></script>
   <script src="app.js"></script>
+  <script src="features.js"></script>
 </body>
 </html>
