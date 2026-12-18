@@ -49,6 +49,7 @@ async function session(request,env) {
     return await env.DB.prepare("SELECT id,discord_id,username,display_name,bio,favorite_team_id,avatar_url,is_suspended FROM users WHERE id=?").bind(data.uid).first();
   } catch { return null; }
 }
+function safeHttpsUrl(value){try{const url=new URL(String(value));return url.protocol==="https:"?url.toString():null;}catch{return null;}}
 function requireUser(user) { if(!user) throw Object.assign(new Error("authentication_required"),{status:401}); if(user.is_suspended) throw Object.assign(new Error("account_suspended"),{status:403}); }
 function isAdmin(user,env) { return !!user && (String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).includes(user.discord_id)); }
 async function discordMessage(env,content){if(!env.DISCORD_BOT_TOKEN||!env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID)return;try{await fetch("https://discord.com/api/v10/channels/"+env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID+"/messages",{method:"POST",headers:{"authorization":"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify({content:String(content).slice(0,1900)})});}catch{}}
@@ -130,14 +131,14 @@ async function discordInteraction(request,env) {
     try {
       if(name==="rift:team:create") {
         const teamId=id(),slug=fields.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
-        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),fields.logo||null,"pending",user.id,timestamp,timestamp).run();
+        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),safeHttpsUrl(fields.logo)||null,"pending",user.id,timestamp,timestamp).run();
         await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
         return interactionResponse(4,{content:"Demande d'inscription créée. Identifiant : "+teamId+". Elle attend la vérification d'un administrateur.",flags:64});
       }
       if(name==="rift:team:update") {
         const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
         if(!membership&&!isAdmin(user,env)) return interactionResponse(4,{content:"Tu n'as pas les droits pour modifier cette équipe.",flags:64});
-        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),updated_at=? WHERE id=?").bind(fields.name.trim(),fields.logo.trim(),timestamp,fields.team_id).run();
+        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),updated_at=? WHERE id=?").bind(fields.name.trim(),safeHttpsUrl(fields.logo)||"",timestamp,fields.team_id).run();
         return interactionResponse(4,{content:"Équipe mise à jour.",flags:64});
       }
       if(name==="rift:roster:update") {
@@ -159,6 +160,8 @@ async function discordInteraction(request,env) {
         const scheduled=Date.parse(fields.scheduled_at),format=fields.format.toUpperCase();
         if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format)) return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
         const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
+        const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(fields.team_b).first();
+        if(!opponent)return interactionResponse(4,{content:"Equipe adverse non verifiee.",flags:64});
         if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
         const matchId=id();
         await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
@@ -241,7 +244,7 @@ async function api(request,env,url) {
   if(method==="POST"&&path==="/api/teams") {
     requireUser(user);const data=await body(request);if(typeof data.name!=="string"||data.name.trim().length<2||data.name.length>60)return json({error:"invalid_team_name"},400);
     const teamId=id(),timestamp=now(),slug=data.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
-    await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,data.name.trim(),typeof data.logo_url==="string"?data.logo_url.slice(0,500):null,"pending",user.id,timestamp,timestamp).run();
+    await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,data.name.trim(),safeHttpsUrl(data.logo_url),"pending",user.id,timestamp,timestamp).run();
     await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
     return json({team_id:teamId,status:"pending"},201);
   }
