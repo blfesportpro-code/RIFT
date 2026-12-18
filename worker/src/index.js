@@ -194,7 +194,7 @@ async function api(request,env,url) {
     if(![match.team_a_id,match.team_b_id].includes(data.team_id))return json({error:"invalid_team"},400);
     const timestamp=now();
     await env.DB.prepare("INSERT INTO predictions(id,match_id,user_id,predicted_team_id,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(match_id,user_id) DO UPDATE SET predicted_team_id=excluded.predicted_team_id,updated_at=excluded.updated_at WHERE (SELECT scheduled_at FROM matches WHERE id=excluded.match_id)>? AND (SELECT status FROM matches WHERE id=excluded.match_id)='scheduled'").bind(id(),match.id,user.id,data.team_id,timestamp,timestamp,timestamp).run();
-    const weekly=await env.DB.prepare("SELECT id,challenge_type FROM challenges WHERE active=1 AND starts_at<=? AND ends_at>? AND challenge_type='predictions'").bind(timestamp,timestamp).all();
+    const weekly=await env.DB.prepare("SELECT id,challenge_type,starts_at FROM challenges WHERE active=1 AND starts_at<=? AND ends_at>? AND challenge_type='predictions'").bind(timestamp,timestamp).all();
     for(const challenge of weekly.results){
       const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM predictions WHERE user_id=? AND created_at>=?").bind(user.id,challenge.starts_at||0).first();
       await env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(user.id,challenge.id,count.n).run();
