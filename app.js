@@ -79,7 +79,8 @@ $('#loginBtn').addEventListener('click',()=>toast('La connexion Discord sera act
 $('#profileLogin').addEventListener('click',()=>toast('Connexion Discord non activée dans cette maquette.'));
 $('#globalSearch').addEventListener('input',e=>{
  const q=e.target.value.trim();
- navigate('teams');$('#teamSearch').value=q;renderTeams();
+ if(!$('#page-teams').classList.contains('active'))navigate('teams');
+ $('#teamSearch').value=q;renderTeams();
 });
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#globalSearch').focus()}});
 renderHome();renderMatches();renderTeams();renderRanking();
