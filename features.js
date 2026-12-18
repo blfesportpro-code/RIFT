@@ -6,14 +6,14 @@
   const say = (msg) => { const el=$("#toast"); if(el){el.textContent=msg;el.classList.add("show");} };
   async function profile() {
     if(!api()?.ready || !api().user) {
-      $("#profileSummary").hidden=false;
+      $("#profileSummary").hidden=false;$("#profileEdit").hidden=true;
       $("#profileStats").innerHTML=empty("Connecte-toi avec Discord pour voir tes statistiques.");
       $("#predictionHistory").innerHTML=empty("Aucun historique disponible.");
       $("#notificationList").innerHTML=empty("Aucune notification.");
       return;
     }
     const [me,preds,notifications]=await Promise.all([api().request("/api/me"),api().request("/api/me/predictions"),api().request("/api/me/notifications")]);
-    const user=me.user,progress=me.progress||{};$("#profileEdit").hidden=false;
+    const user=me.user,progress=me.progress||{};$("#profileEdit").hidden=false;$("#profileEdit").hidden=false;
     $("#profileDisplayName").value=user.display_name||user.username;$("#profileBio").value=user.bio||"";const favorite=$("#profileFavoriteTeam");favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");favorite.value=user.favorite_team_id||"";
     $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+'</p>';
     $("#profileStats").innerHTML=[
