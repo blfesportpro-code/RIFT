@@ -33,6 +33,8 @@ Le dépôt contient maintenant :
 - `worker/migrations/` : migrations D1.
 - `worker/register-commands.mjs` : enregistrement des commandes slash.
 - `bot/` : bot Gateway pour les messages de résultats.
+- `privacy.html` et `terms.html` : modèles légaux à compléter avant ouverture publique.
+- `docs/discord-setup.md` : structure, rôles et permissions Discord.
 - `database/schema.sql` : schéma de référence.
 - `docs/` : décisions, contrat API et déploiement.
 - `ROADMAP.md` : avancement et tâches restantes.
