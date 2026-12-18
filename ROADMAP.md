@@ -11,7 +11,8 @@ Ce fichier suit l'avancement du projet. Les cases ne sont cochées qu'une fois l
 - [ ] Finaliser l'affichage mobile et tablette
 - [ ] Ajouter les vrais visuels et logos
 - [ ] Configurer et tester GitHub Pages
-- [x] Ajouter une base PWA (icône SVG, manifeste, service worker et cache hors ligne)\n- [ ] Tester l'installation PWA sur navigateurs et appareils réels
+- [x] Ajouter une base PWA (icône SVG, manifeste, service worker et cache hors ligne)
+- [ ] Tester l'installation PWA sur navigateurs et appareils réels
 - [ ] Retirer les données fictives de la version publique
 
 ## Phase 2 — Backend et données
