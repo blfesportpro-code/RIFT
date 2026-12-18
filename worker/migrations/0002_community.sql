@@ -161,3 +161,8 @@ INSERT OR IGNORE INTO profile_items(id,name,item_type,cost_points) VALUES
  ('frame-cyan','Cadre Cyan','frame',150),
  ('title-analyst','Analyste','title',250),
  ('theme-neon','Thème Neon','theme',400);
+
+INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active)
+VALUES
+ ('weekly-5-picks','Pronostiqueur actif','Réalise cinq pronostics cette semaine.','predictions',5,100,20,CAST(strftime('%s','now') AS INTEGER)*1000,(CAST(strftime('%s','now') AS INTEGER)+604800)*1000,1),
+ ('weekly-3-correct','Dans le mille','Réussis trois pronostics cette semaine.','correct_predictions',3,150,30,CAST(strftime('%s','now') AS INTEGER)*1000,(CAST(strftime('%s','now') AS INTEGER)+604800)*1000,1);
