@@ -180,6 +180,23 @@ async function discordInteraction(request,env) {
 }
 async function api(request,env,url) {
   const method=request.method,path=url.pathname;
+  if(method==="POST"&&path==="/internal/discord/results"){
+    if(!env.RIFT_BOT_WEBHOOK_SECRET||request.headers.get("X-RIFT-BOT-SECRET")!==env.RIFT_BOT_WEBHOOK_SECRET)return json({error:"bot_auth_failed"},401);
+    const data=await body(request);
+    if(env.DISCORD_RESULTS_CHANNEL_ID&&data.channel_id!==env.DISCORD_RESULTS_CHANNEL_ID)return json({error:"wrong_results_channel"},403);
+    const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(data.match_id).first();
+    if(!match||match.status!=="scheduled")return json({error:"match_not_available"},404);
+    const author=await env.DB.prepare("SELECT id FROM users WHERE discord_id=?").bind(data.discord_id).first();
+    if(!author)return json({error:"discord_account_not_linked"},403);
+    const member=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL").bind(match.team_a_id,match.team_b_id,author.id).first();
+    if(!member)return json({error:"not_a_team_member"},403);
+    const a=Number(data.score_a),b=Number(data.score_b),max=match.format==="BO3"?2:match.format==="BO5"?3:4;
+    if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a===b||a>max||b>max)return json({error:"invalid_score"},400);
+    const timestamp=now(),result=await env.DB.prepare("INSERT OR IGNORE INTO match_results(id,match_id,team_a_score,team_b_score,status,submitted_by_user_id,discord_message_id,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(),match.id,a,b,"pending_review",author.id,data.message_id,"discord",timestamp,timestamp).run();
+    if(!result.meta.changes)return json({ok:true,duplicate:true});
+    await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),author.id,"submit_result_message","match_result",match.id,JSON.stringify({message_id:data.message_id}),timestamp).run();
+    return json({ok:true,status:"pending_review"},201);
+  }
   if(method==="GET"&&path==="/api/health") return json({ok:true,service:"rift-api",time:now()});
   if(method==="GET"&&path==="/api/matches") {
     const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id) AS prediction_count,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_a_id) AS team_a_picks,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_b_id) AS team_b_picks FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
