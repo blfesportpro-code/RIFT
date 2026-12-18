@@ -2,8 +2,17 @@
   "name": "RIFT — Rocket League Hub",
   "short_name": "RIFT",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0d1018",
   "theme_color": "#10131d",
-  "description": "Plateforme communautaire de pronostics Rocket League."
-}
+  "description": "Plateforme communautaire de pronostics Rocket League.",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}\n
