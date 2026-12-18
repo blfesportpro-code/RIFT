@@ -82,6 +82,7 @@ async function authCallback(request,env) {
   const avatar=me.avatar? "https://cdn.discordapp.com/avatars/"+me.id+"/"+me.avatar+".png?size=128":null;
   await env.DB.prepare("INSERT INTO users(id,discord_id,username,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET username=excluded.username,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at").bind(uid,me.id,me.global_name||me.username,avatar,timestamp,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(uid,"community-member",timestamp).run();
   const signed=await sign(JSON.stringify({uid,exp:timestamp+2592000000}),env.SESSION_SECRET);
   const headers=new Headers({location:env.SITE_ORIGIN+"/?login=success","cache-control":"no-store"}); headers.append("set-cookie",cookieHeader("rift_session",signed,2592000,"None")); headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"); return new Response(null,{status:302,headers});
 }
