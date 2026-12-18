@@ -17,7 +17,7 @@ try{predictions=JSON.parse(localStorage.getItem('rift-picks')||'{}');if(!predict
 window.RIFT_DATA={teams,matches,predictions};
 const $=s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s));
 const team=id=>teams.find(t=>t.id===id);
-function logo(t){return `<span class="team-logo" style="background:${t.color}" aria-hidden="true">${t.tag}</span>`}
+function logo(t){return `<span class="team-logo" style="background:${t.color}" aria-hidden="true">${t.logo_url?`<img src="${t.logo_url}" alt="">`:t.tag}</span>`}
 function matchStatus(m){if(m.status==='live')return 'live';if(m.status==='done'||m.status==='completed')return 'done';return Date.now()>=new Date(m.startAt).getTime()?'closed':'open'}
 function matchDate(m){const d=new Date(m.startAt);return new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'short'}).format(d)+' · '+new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit'}).format(d)}
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
