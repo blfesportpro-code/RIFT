@@ -104,7 +104,7 @@ async function discordInteraction(request,env) {
     if(command==="verifier-equipe"||command==="valider-resultat"){
       const discordId=interaction.member?.user?.id||interaction.user?.id;
       const admin=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
-      if(!admin||!isAdmin(admin,env))return interactionResponse(4,{content:"Commande réservée aux administrateurs RIFT.",flags:64});
+      if(!admin||admin.is_suspended||!isAdmin(admin,env))return interactionResponse(4,{content:"Commande réservée aux administrateurs RIFT.",flags:64});
       const options=Object.fromEntries((interaction.data.options||[]).map(o=>[o.name,o.value]));
       const token=await sign(JSON.stringify({uid:admin.id,exp:now()+60000}),env.SESSION_SECRET);
       const target=command==="verifier-equipe"?"/api/admin/teams/"+encodeURIComponent(options.team_id)+"/verify":"/api/admin/results/"+encodeURIComponent(options.result_id)+"/validate";
@@ -126,7 +126,7 @@ async function discordInteraction(request,env) {
     const fields=Object.fromEntries(interaction.data.components.flatMap(row=>row.components).map(c=>[c.custom_id,c.value]));
     const discordId=interaction.member?.user?.id||interaction.user?.id;
     const user=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
-    if(!user) return interactionResponse(4,{content:"Connecte d'abord ton compte Discord sur le site RIFT.",flags:64});
+    if(!user||user.is_suspended) return interactionResponse(4,{content:"Connecte d'abord ton compte Discord sur le site RIFT.",flags:64});
     const timestamp=now(),name=interaction.data.custom_id;
     try {
       if(name==="rift:team:create") {
