@@ -1,0 +1,248 @@
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
+});
+const now = () => Date.now();
+const id = () => crypto.randomUUID();
+const enc = new TextEncoder();
+const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+async function hmac(secret, value) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign","verify"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(value)));
+}
+async function sign(value, secret) { return b64(enc.encode(value))+"."+b64(await hmac(secret,value)); }
+async function unsign(token, secret) {
+  if(!token || !token.includes(".")) return null;
+  const [payload,mac]=token.split(".");
+  try {
+    const value=new TextDecoder().decode(unb64(payload));
+    const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+    return await crypto.subtle.verify("HMAC",key,unb64(mac),enc.encode(value))?value:null;
+  } catch { return null; }
+}
+function cookie(request,name) {
+  const raw=request.headers.get("Cookie")||"";
+  const part=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="));
+  return part?decodeURIComponent(part.slice(name.length+1)):null;
+}
+function cookieHeader(name,value,maxAge) {
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+}
+function cors(request,env) {
+  const origin=request.headers.get("Origin");
+  const allowed=env.SITE_ORIGIN||"";
+  if(origin && origin!==allowed) return null;
+  return {"access-control-allow-origin":origin||allowed,"access-control-allow-credentials":"true","vary":"Origin"};
+}
+async function body(request,max=12000) {
+  const text=await request.text();
+  if(text.length>max) throw new Error("payload_too_large");
+  return text?JSON.parse(text):{};
+}
+async function session(request,env) {
+  const raw=await unsign(cookie(request,"rift_session"),env.SESSION_SECRET||"");
+  if(!raw) return null;
+  try {
+    const data=JSON.parse(raw);
+    if(data.exp<now()) return null;
+    return await env.DB.prepare("SELECT id,discord_id,username,avatar_url,is_suspended FROM users WHERE id=?").bind(data.uid).first();
+  } catch { return null; }
+}
+function requireUser(user) { if(!user) throw Object.assign(new Error("authentication_required"),{status:401}); if(user.is_suspended) throw Object.assign(new Error("account_suspended"),{status:403}); }
+function isAdmin(user,env) { return !!user && (String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).includes(user.discord_id)); }
+async function discordFetch(path,options={}) {
+  return fetch("https://discord.com/api/v10"+path,options);
+}
+async function authStart(request,env) {
+  if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.SESSION_SECRET) return json({error:"oauth_not_configured"},503);
+  const state=b64(crypto.getRandomValues(new Uint8Array(24)));
+  const signed=await sign(JSON.stringify({state,exp:now()+600000}),env.SESSION_SECRET);
+  const url=new URL("https://discord.com/oauth2/authorize");
+  url.searchParams.set("client_id",env.DISCORD_CLIENT_ID);
+  url.searchParams.set("redirect_uri",env.OAUTH_REDIRECT_URI);
+  url.searchParams.set("response_type","code");
+  url.searchParams.set("scope","identify");
+  url.searchParams.set("state",state);
+  return new Response(null,{status:302,headers:{location:url.toString(),"set-cookie":cookieHeader("rift_oauth_state",signed,600),"cache-control":"no-store"}});
+}
+async function authCallback(request,env) {
+  const u=new URL(request.url),code=u.searchParams.get("code"),state=u.searchParams.get("state");
+  const saved=await unsign(cookie(request,"rift_oauth_state"),env.SESSION_SECRET||"");
+  let expected;try{expected=JSON.parse(saved||"null")}catch{}
+  if(!code||!expected||expected.exp<now()||expected.state!==state) return json({error:"invalid_oauth_state"},400);
+  const tokenRes=await discordFetch("/oauth2/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,client_secret:env.DISCORD_CLIENT_SECRET,grant_type:"authorization_code",code,redirect_uri:env.OAUTH_REDIRECT_URI})});
+  if(!tokenRes.ok) return json({error:"discord_token_exchange_failed"},502);
+  const token=await tokenRes.json();
+  const meRes=await discordFetch("/users/@me",{headers:{authorization:"Bearer "+token.access_token}});
+  if(!meRes.ok) return json({error:"discord_identity_failed"},502);
+  const me=await meRes.json(),timestamp=now(),uid="discord:"+me.id;
+  const avatar=me.avatar? "https://cdn.discordapp.com/avatars/"+me.id+"/"+me.avatar+".png?size=128":null;
+  await env.DB.prepare("INSERT INTO users(id,discord_id,username,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET username=excluded.username,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at").bind(uid,me.id,me.global_name||me.username,avatar,timestamp,timestamp).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
+  const signed=await sign(JSON.stringify({uid,exp:timestamp+2592000000}),env.SESSION_SECRET);
+  return new Response(null,{status:302,headers:{location:env.SITE_ORIGIN+"/?login=success","set-cookie":[cookieHeader("rift_session",signed,2592000),"rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"],"cache-control":"no-store"}});
+}
+async function verifyDiscord(request,env,raw) {
+  const sig=request.headers.get("X-Signature-Ed25519"),timestamp=request.headers.get("X-Signature-Timestamp");
+  if(!sig||!timestamp||!env.DISCORD_PUBLIC_KEY) return false;
+  try {
+    const key=await crypto.subtle.importKey("raw",unb64(env.DISCORD_PUBLIC_KEY),{name:"Ed25519"},false,["verify"]);
+    return await crypto.subtle.verify({name:"Ed25519"},key,unb64(sig),enc.encode(timestamp+raw));
+  } catch { return false; }
+}
+function interactionResponse(type,data={}) { return json({type,data}); }
+async function discordInteraction(request,env) {
+  const raw=await request.text();
+  if(!await verifyDiscord(request,env,raw)) return new Response("invalid request signature",{status:401});
+  const interaction=JSON.parse(raw);
+  if(interaction.type===1) return json({type:1});
+  if(interaction.type===2) {
+    const command=interaction.data.name;
+    const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
+    const input=(custom_id,label,style=1,required=true,placeholder="")=>({type:1,components:[{type:4,custom_id,label,style,required,max_length:style===2?1000:100,placeholder}]});
+    if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[input("name","Nom de l'équipe"),input("logo","URL du logo (facultatif)",1,false)]);
+    if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[input("team_id","Identifiant de l'équipe"),input("name","Nouveau nom"),input("logo","URL du logo (facultatif)",1,false)]);
+    if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
+    if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[input("team_a","Identifiant de ton équipe"),input("team_b","Identifiant de l'adversaire"),input("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),input("format","Format BO3, BO5 ou BO7")]);
+    if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[input("match_id","Identifiant du match"),input("score_a","Manches de l'équipe A"),input("score_b","Manches de l'équipe B")]);
+    return interactionResponse(4,{content:"Commande RIFT inconnue.",flags:64});
+  }
+  if(interaction.type===5) {
+    const fields=Object.fromEntries(interaction.data.components.flatMap(row=>row.components).map(c=>[c.custom_id,c.value]));
+    const discordId=interaction.member?.user?.id||interaction.user?.id;
+    const user=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
+    if(!user) return interactionResponse(4,{content:"Connecte d'abord ton compte Discord sur le site RIFT.",flags:64});
+    const timestamp=now(),name=interaction.data.custom_id;
+    try {
+      if(name==="rift:team:create") {
+        const teamId=id(),slug=fields.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
+        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),fields.logo||null,"pending",user.id,timestamp,timestamp).run();
+        await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
+        return interactionResponse(4,{content:"Demande d'inscription créée. Identifiant : "+teamId+". Elle attend la vérification d'un administrateur.",flags:64});
+      }
+      if(name==="rift:team:update") {
+        const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
+        if(!membership&&!isAdmin(user,env)) return interactionResponse(4,{content:"Tu n'as pas les droits pour modifier cette équipe.",flags:64});
+        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),updated_at=? WHERE id=?").bind(fields.name.trim(),fields.logo.trim(),timestamp,fields.team_id).run();
+        return interactionResponse(4,{content:"Équipe mise à jour.",flags:64});
+      }
+      if(name==="rift:roster:update") {
+        const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
+        if(!membership&&!isAdmin(user,env)) return interactionResponse(4,{content:"Tu n'as pas les droits pour modifier ce roster.",flags:64});
+        const players=fields.players.split("\n").map(x=>x.trim()).filter(Boolean).slice(0,8);
+        if(!players.length) return interactionResponse(4,{content:"Ajoute au moins un joueur.",flags:64});
+        const latest=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS v FROM roster_versions WHERE team_id=?").bind(fields.team_id).first();
+        const version=Number(latest.v)+1,rosterId=id();
+        await env.DB.prepare("INSERT INTO roster_versions(id,team_id,version_number,effective_at,created_by_user_id,created_at) VALUES(?,?,?,?,?,?)").bind(rosterId,fields.team_id,version,timestamp,user.id,timestamp).run();
+        for(const tag of players) {
+          const playerId="tag:"+tag.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48);
+          await env.DB.prepare("INSERT OR IGNORE INTO users(id,discord_id,username,created_at,updated_at) VALUES(?,?,?,?,?)").bind(playerId,playerId,tag,timestamp,timestamp).run();
+          await env.DB.prepare("INSERT INTO roster_version_members(roster_version_id,user_id,player_tag) VALUES(?,?,?)").bind(rosterId,playerId,tag).run();
+        }
+        return interactionResponse(4,{content:"Roster version "+version+" enregistré avec "+players.length+" joueur(s).",flags:64});
+      }
+      if(name==="rift:match:create") {
+        const scheduled=Date.parse(fields.scheduled_at),format=fields.format.toUpperCase();
+        if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format)) return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
+        const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
+        if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
+        const matchId=id();
+        await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
+        return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente.",flags:64});
+      }
+      if(name==="rift:result:submit") {
+        const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(fields.match_id).first();
+        if(!match) return interactionResponse(4,{content:"Match introuvable.",flags:64});
+        const member=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL").bind(match.team_a_id,match.team_b_id,user.id).first();
+        if(!member&&!isAdmin(user,env)) return interactionResponse(4,{content:"Seuls les membres des équipes concernées peuvent soumettre le résultat.",flags:64});
+        const sa=Number(fields.score_a),sb=Number(fields.score_b);
+        if(!Number.isInteger(sa)||!Number.isInteger(sb)||sa<0||sb<0||sa===sb||sa>4||sb>4) return interactionResponse(4,{content:"Scores invalides.",flags:64});
+        await env.DB.prepare("INSERT INTO match_results(id,match_id,team_a_score,team_b_score,status,submitted_by_user_id,source,created_at,updated_at) VALUES(?,?,?,?,'pending_review',?,'discord',?,?) ON CONFLICT(match_id) DO UPDATE SET team_a_score=excluded.team_a_score,team_b_score=excluded.team_b_score,status='pending_review',submitted_by_user_id=excluded.submitted_by_user_id,updated_at=excluded.updated_at").bind(id(),match.id,sa,sb,user.id,timestamp,timestamp).run();
+        return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation.",flags:64});
+      }
+    } catch(e) { return interactionResponse(4,{content:"Impossible de traiter la demande : "+String(e.message||"erreur"),flags:64}); }
+  }
+  return interactionResponse(4,{content:"Interaction non prise en charge.",flags:64});
+}
+async function api(request,env,url) {
+  const method=request.method,path=url.pathname;
+  if(method==="GET"&&path==="/api/health") return json({ok:true,service:"rift-api",time:now()});
+  if(method==="GET"&&path==="/api/matches") {
+    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
+    return json({matches:rows.results});
+  }
+  if(method==="GET"&&path==="/api/teams") {
+    const rows=await env.DB.prepare("SELECT t.*,COUNT(DISTINCT CASE WHEN tm.left_at IS NULL THEN tm.user_id END) AS player_count FROM teams t LEFT JOIN team_memberships tm ON tm.team_id=t.id WHERE t.verification_status='verified' GROUP BY t.id ORDER BY t.name LIMIT 200").all();
+    return json({teams:rows.results});
+  }
+  if(method==="GET"&&path==="/api/rankings/teams") {
+    const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' GROUP BY t.id ORDER BY points DESC,played DESC").all();
+    return json({teams:rows.results});
+  }
+  if(method==="GET"&&path==="/api/rankings/predictors") {
+    const rows=await env.DB.prepare("SELECT u.id,u.username,u.avatar_url,COALESCE(p.prediction_points,0) AS points,COUNT(DISTINCT pr.id) AS predictions,COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN pr.id END) AS scored FROM users u LEFT JOIN user_progress p ON p.user_id=u.id LEFT JOIN predictions pr ON pr.user_id=u.id LEFT JOIN prediction_awards a ON a.prediction_id=pr.id GROUP BY u.id ORDER BY points DESC LIMIT 100").all();
+    return json({users:rows.results});
+  }
+  const user=await session(request,env);
+  if(method==="GET"&&path==="/api/me") { if(!user)return json({user:null}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); return json({user,progress}); }
+  if(method==="POST"&&path==="/api/auth/logout") return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"});
+  if(method==="GET"&&path==="/api/me/predictions") {requireUser(user);const rows=await env.DB.prepare("SELECT p.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM predictions p JOIN matches m ON m.id=p.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(user.id).all();return json({predictions:rows.results});}
+  const pred=path.match(/^\/api\/matches\/([^/]+)\/prediction$/);
+  if(method==="PUT"&&pred) {
+    requireUser(user);const data=await body(request),match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(pred[1]).first();
+    if(!match||match.status!=="scheduled"||match.scheduled_at<=now())return json({error:"predictions_closed"},409);
+    if(![match.team_a_id,match.team_b_id].includes(data.team_id))return json({error:"invalid_team"},400);
+    const timestamp=now();
+    await env.DB.prepare("INSERT INTO predictions(id,match_id,user_id,predicted_team_id,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(match_id,user_id) DO UPDATE SET predicted_team_id=excluded.predicted_team_id,updated_at=excluded.updated_at WHERE (SELECT scheduled_at FROM matches WHERE id=excluded.match_id)>? AND (SELECT status FROM matches WHERE id=excluded.match_id)='scheduled'").bind(id(),match.id,user.id,data.team_id,timestamp,timestamp,timestamp).run();
+    const saved=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=? AND user_id=?").bind(match.id,user.id).first();
+    if(!saved||saved.predicted_team_id!==data.team_id)return json({error:"predictions_closed"},409);
+    return json({prediction:saved});
+  }
+  if(method==="POST"&&path==="/api/teams") {
+    requireUser(user);const data=await body(request);if(typeof data.name!=="string"||data.name.trim().length<2||data.name.length>60)return json({error:"invalid_team_name"},400);
+    const teamId=id(),timestamp=now(),slug=data.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
+    await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,data.name.trim(),typeof data.logo_url==="string"?data.logo_url.slice(0,500):null,"pending",user.id,timestamp,timestamp).run();
+    await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
+    return json({team_id:teamId,status:"pending"},201);
+  }
+  if(method==="GET"&&path==="/api/me/notifications") {requireUser(user);const rows=await env.DB.prepare("SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();return json({notifications:rows.results});}
+  if(method==="POST"&&path==="/api/me/friends") {requireUser(user);const data=await body(request),target=await env.DB.prepare("SELECT id FROM users WHERE id=? OR discord_id=?").bind(data.user_id||"",data.discord_id||"").first();if(!target||target.id===user.id)return json({error:"invalid_friend"},400);await env.DB.prepare("INSERT OR IGNORE INTO friendships(requester_id,addressee_id,status,created_at,updated_at) VALUES(?,?,'pending',?,?)").bind(user.id,target.id,now(),now()).run();return json({ok:true},201);}
+  const comments=path.match(/^\/api\/(matches|teams|news)\/([^/]+)\/comments$/);
+  if(method==="GET"&&comments){const rows=await env.DB.prepare("SELECT c.id,c.body,c.created_at,u.username,u.avatar_url FROM comments c JOIN users u ON u.id=c.user_id WHERE c.target_type=? AND c.target_id=? AND c.deleted_at IS NULL ORDER BY c.created_at DESC LIMIT 100").bind(comments[1].slice(0,-1),comments[2]).all();return json({comments:rows.results});}
+  if(method==="POST"&&comments){requireUser(user);const data=await body(request);if(typeof data.body!=="string"||data.body.trim().length<1||data.body.length>1000)return json({error:"invalid_comment"},400);await env.DB.prepare("INSERT INTO comments(id,user_id,target_type,target_id,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,comments[1].slice(0,-1),comments[2],data.body.trim(),now(),now()).run();return json({ok:true},201);}
+  if(method==="GET"&&path==="/api/news"){const rows=await env.DB.prepare("SELECT id,title,summary,published_at FROM news WHERE published=1 ORDER BY published_at DESC LIMIT 50").all();return json({news:rows.results});}
+  if(method==="GET"&&path==="/api/me/progression"){requireUser(user);const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first();const badges=await env.DB.prepare("SELECT b.*,ub.earned_at FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=?").bind(user.id).all();const inventory=await env.DB.prepare("SELECT i.*,ui.purchased_at,ui.equipped_at FROM user_inventory ui JOIN profile_items i ON i.id=ui.item_id WHERE ui.user_id=?").bind(user.id).all();const challenges=await env.DB.prepare("SELECT c.*,uc.progress,uc.completed_at FROM challenges c LEFT JOIN user_challenges uc ON uc.challenge_id=c.id AND uc.user_id=? WHERE c.active=1 AND c.ends_at>? ORDER BY c.ends_at").bind(user.id,now()).all();return json({progress,badges:badges.results,inventory:inventory.results,challenges:challenges.results});}
+  if(method==="POST"&&path==="/api/me/reports"){requireUser(user);const data=await body(request);if(!["match","team","news","comment","user"].includes(data.target_type)||typeof data.target_id!=="string"||typeof data.reason!=="string"||data.reason.length>500)return json({error:"invalid_report"},400);await env.DB.prepare("INSERT INTO reports(id,reporter_user_id,target_type,target_id,reason,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,data.target_type,data.target_id,data.reason.trim(),now()).run();return json({ok:true},201);}
+  if(path.startsWith("/api/admin/")) {
+    requireUser(user);if(!isAdmin(user,env))return json({error:"admin_required"},403);
+    if(method==="GET"&&path==="/api/admin/overview"){const [teams,matches,results,reports,users]=await Promise.all(["SELECT COUNT(*) n FROM teams","SELECT COUNT(*) n FROM matches","SELECT COUNT(*) n FROM match_results WHERE status='pending_review'","SELECT COUNT(*) n FROM reports WHERE status='open'","SELECT COUNT(*) n FROM users"].map(q=>env.DB.prepare(q).first()));return json({teams:teams.n,matches:matches.n,pending_results:results.n,open_reports:reports.n,users:users.n});}
+    const verify=path.match(/^\/api\/admin\/teams\/([^/]+)\/verify$/);
+    if(method==="POST"&&verify){const data=await body(request);const status=data.status==="verified"?"verified":"rejected";await env.DB.prepare("UPDATE teams SET verification_status=?,updated_at=? WHERE id=?").bind(status,now(),verify[1]).run();return json({ok:true,status});}
+    const result=path.match(/^\/api\/admin\/results\/([^/]+)\/validate$/);
+    if(method==="POST"&&result){
+      const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
+      if(!res)return json({error:"result_not_found"},404);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=?").bind(user.id,now(),res.id),
+        env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(now(),res.match_id)
+      ]);
+      return json({ok:true});
+    }
+    if(method==="GET"&&path==="/api/admin/reports"){const rows=await env.DB.prepare("SELECT * FROM reports WHERE status='open' ORDER BY created_at LIMIT 100").all();return json({reports:rows.results});}
+  }
+  return json({error:"not_found"},404);
+}
+export default {
+ async fetch(request,env) {
+  const url=new URL(request.url),origin=cors(request,env)||{};
+  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...origin,"access-control-allow-methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","access-control-allow-headers":"Content-Type","access-control-max-age":"86400"}});
+  try {
+   if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
+   if(url.pathname==="/auth/discord/callback"&&request.method==="GET")return authCallback(request,env);
+   if(url.pathname==="/discord/interactions"&&request.method==="POST")return discordInteraction(request,env);
+   const response=await api(request,env,url);
+   const headers=new Headers(response.headers);for(const [k,v] of Object.entries(origin))headers.set(k,v);
+   return new Response(response.body,{status:response.status,headers});
+  } catch(e) { return json({error:e.message||"internal_error"},e.status||500,origin); }
+ }
+};
