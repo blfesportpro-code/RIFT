@@ -165,6 +165,7 @@ async function discordInteraction(request,env) {
         if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
         const matchId=id();
         await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
+        await discordMessage(env,"Nouveau match RIFT publié. Équipe A : "+fields.team_a+" · Équipe B : "+fields.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId);
         return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente.",flags:64});
       }
       if(name==="rift:result:submit") {
