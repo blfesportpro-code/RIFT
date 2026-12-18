@@ -202,6 +202,14 @@ async function api(request,env,url) {
     return json({ok:true,status:"pending_review"},201);
   }
   if(method==="GET"&&path==="/api/health") return json({ok:true,service:"rift-api",time:now()});
+  if(method==="GET"&&path==="/api/search"){
+    const q=(url.searchParams.get("q")||"").trim().replace(/[%_]/g,"").slice(0,60);if(q.length<2)return json({teams:[],matches:[],news:[]});const like="%"+q+"%";
+    const [teams,matches,news]=await Promise.all([
+      env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE verification_status='verified' AND name LIKE ? LIMIT 8").bind(like).all(),
+      env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.status IN ('scheduled','live') AND (a.name LIKE ? OR b.name LIKE ? OR m.event_name LIKE ?) ORDER BY m.scheduled_at LIMIT 8").bind(like,like,like).all(),
+      env.DB.prepare("SELECT id,title,summary FROM news WHERE published=1 AND (title LIKE ? OR summary LIKE ?) ORDER BY published_at DESC LIMIT 5").bind(like,like).all()
+    ]);return json({teams:teams.results,matches:matches.results,news:news.results});
+  }
   if(method==="GET"&&path==="/api/matches") {
     const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id) AS prediction_count,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_a_id) AS team_a_picks,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_b_id) AS team_b_picks FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
     return json({matches:rows.results});
