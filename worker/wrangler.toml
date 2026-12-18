@@ -9,7 +9,8 @@ database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
 [vars]
-SITE_ORIGIN = "https://YOUR_GITHUB_PAGES_DOMAIN"
+SITE_ORIGIN = "https://blfesportpro-code.github.io"
+SITE_URL = "https://blfesportpro-code.github.io/RIFT/"
 OAUTH_REDIRECT_URI = "https://YOUR_WORKER_DOMAIN/auth/discord/callback"
 
 DISCORD_ANNOUNCEMENTS_CHANNEL_ID = "REPLACE_WITH_DISCORD_CHANNEL_ID"
