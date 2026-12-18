@@ -1,82 +1,102 @@
 # RIFT — Feuille de route
 
-Ce fichier suit l'avancement du projet. Les cases ne sont cochées qu'une fois la fonctionnalité réellement terminée et vérifiée.
+Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas que les services Cloudflare/Discord sont déjà déployés ou testés en production.
 
-## Phase 1 — Site et interface
-- [x] Prototype initial : accueil, matchs, équipes, classements, actualités, profil et récompenses
-- [x] Thème clair / sombre
-- [x] Première adaptation mobile
-- [x] Audit initial du front-end et correction des défauts évidents
+## 1. Site et interface
+- [x] Accueil, matchs, équipes, classements, actualités, profil et récompenses
+- [x] Thèmes clair et sombre
+- [x] Adaptation responsive initiale
+- [x] Navigation clavier, attributs ARIA et réduction des animations
+- [x] Fiches équipes, profil, communauté et administration (interface)
+- [x] Client API et bascule entre données de démo et données serveur
+- [x] Base PWA : manifeste, icône et service worker
 - [ ] Audit visuel complet sur navigateurs et appareils réels
-- [ ] Finaliser l'affichage mobile et tablette
-- [ ] Ajouter les vrais visuels et logos
-- [ ] Configurer et tester GitHub Pages
-- [x] Ajouter une base PWA (icône SVG, manifeste, service worker et cache hors ligne)
-- [ ] Tester l'installation PWA sur navigateurs et appareils réels
-- [ ] Retirer les données fictives de la version publique
+- [ ] Finaliser les logos et visuels réels
+- [ ] Activer GitHub Pages et valider le déploiement
 
-## Phase 2 — Backend et données
-- [x] Rédiger une première version du schéma de base de données (`database/schema.sql`)\n- [x] Documenter le contrat API et les règles de sécurité (`docs/api-contract.md`)\n- [ ] Valider le schéma et les règles métier encore ouvertes
-- [ ] Créer la base Cloudflare D1
-- [ ] Développer l'API Cloudflare Workers
-- [ ] Stocker les logos et médias
-- [ ] Ajouter validation des données, permissions et journalisation
-- [ ] Prévoir sauvegardes et gestion des erreurs
+## 2. Backend et données
+- [x] Schéma relationnel et migrations D1
+- [x] Contrat API et règles de sécurité
+- [x] Worker Cloudflare : routes publiques et authentifiées
+- [x] OAuth Discord et gestion de session
+- [x] Vérification d'origine, sessions sécurisées et secrets côté serveur
+- [x] Tables utilisateurs, équipes, rosters, matchs, résultats, pronostics, récompenses, communauté et administration
+- [x] Journalisation des validations officielles
+- [ ] Créer la base D1 et appliquer les migrations en production
+- [ ] Configurer le domaine API et les secrets
+- [ ] Ajouter le stockage objet pour les logos et médias
+- [ ] Vérifier sauvegardes, limites, alertes et observabilité en production
 
-## Phase 3 — Bot Discord
-- [ ] Créer le bot RIFT
-- [ ] Créer les salons et rôles Discord
-- [ ] Commande d'inscription d'équipe
-- [ ] Commandes de modification d'équipe et de roster
-- [ ] Publication des matchs
-- [ ] Publication et validation des résultats
-- [ ] Relier le bot à l'API
+## 3. Discord
+- [x] Endpoint d'interactions Discord avec vérification de signature
+- [x] Commandes inscription équipe, modification équipe/roster, nouveau match et résultat
+- [x] Commandes administrateur de validation
+- [x] Script d'enregistrement des commandes slash
+- [ ] Créer le serveur, salons et rôles Discord
+- [ ] Déployer le bot Gateway pour détecter les résultats publiés en message
+- [ ] Configurer les identifiants de salons et tester les annonces
+- [ ] Tester les doublons et les messages mal formés
 
-## Phase 4 — Équipes et joueurs
-- [ ] Inscription et vérification des équipes
-- [ ] Profils d'équipe
-- [ ] Gestion des joueurs et rosters
-- [ ] Historique des rosters
-- [ ] Statistiques et palmarès
+## 4. Équipes et rosters
+- [x] Inscription d'équipe avec statut en attente
+- [x] Validation/refus par administrateur
+- [x] Modification d'équipe par les responsables
+- [x] Versions de roster datées et archivées
+- [x] Fiche équipe et historique des matchs
+- [ ] Connecter le stockage des logos
+- [ ] Tester les permissions de tous les rôles
 
-## Phase 5 — Matchs et résultats
-- [ ] Calendrier des matchs
-- [ ] Matchs à venir, en direct et terminés
-- [ ] Formats BO3, BO5 et BO7
-- [ ] Détection des résultats par message et commande
-- [ ] Gestion des doublons, erreurs et contestations
+## 5. Matchs et résultats
+- [x] Création de match par équipe vérifiée
+- [x] Formats BO3, BO5 et BO7
+- [x] Soumission du résultat par commande Discord
+- [x] Validation officielle par admin
+- [x] Verrouillage des pronostics à l'heure exacte côté serveur
+- [x] Historique et déduplication des résultats officiels
+- [ ] Bot Gateway pour les messages de résultats
+- [ ] Finaliser la confirmation adverse, forfaits et contestations
+- [ ] Tester les cas de match annulé et reporté
 
-## Phase 6 — Comptes et pronostics
-- [ ] Connexion Discord sécurisée
-- [ ] Profils utilisateurs
-- [ ] Pronostics multi-matchs
-- [ ] Modification avant fermeture
-- [ ] Verrouillage à l'heure exacte du match
-- [ ] Calcul des points selon la difficulté
-- [ ] Historique et statistiques personnelles
+## 6. Comptes et pronostics
+- [x] Connexion Discord OAuth
+- [x] Profil personnalisable et équipe favorite
+- [x] Pronostic par match, modification avant fermeture
+- [x] Historique et statistiques personnelles
+- [x] Récompenses en points virtuels selon difficulté
+- [ ] Tester les sessions sur domaine personnalisé et les navigateurs mobiles
+- [ ] Finaliser le parcours de connexion/déconnexion en production
 
-## Phase 7 — Classements
-- [ ] Classement officiel (+3 points par victoire)
-- [ ] Classement ELO
-- [ ] Classements mensuels
-- [ ] Statistiques équipes et pronostiqueurs
+## 7. Classements
+- [x] Classement officiel à 3 points par victoire
+- [x] Classement ELO distinct (base 1500, K=32)
+- [x] Classements mensuels équipes et pronostiqueurs
+- [x] Statistiques de pronostics personnelles
+- [ ] Ajouter les départages définitifs et les filtres par compétition
 
-## Phase 8 — Progression et communauté
-- [ ] Niveaux, défis et badges
-- [ ] Boutique virtuelle et éléments de profil
-- [ ] Amis, comparaisons et duels
-- [ ] Commentaires, réactions et notifications
+## 8. Progression et communauté
+- [x] Niveaux 1 à 100 et expérience
+- [x] Défis hebdomadaires de base
+- [x] Badges de base et boutique virtuelle
+- [x] Amis, duels, commentaires et notifications dans l'API
+- [x] Interface communauté, progression et Hall of Fame
+- [ ] Ajouter les comparaisons de profils et les réactions dans l'interface
+- [ ] Finaliser les récompenses, défis et notifications Discord
 
-## Phase 9 — Administration
-- [ ] Panel administrateur
-- [ ] Gestion des comptes et équipes
-- [ ] Validation et correction des résultats
-- [ ] Suspensions et signalements
-- [ ] Journal des actions et sauvegardes
+## 9. Administration
+- [x] Panel administrateur
+- [x] Validation des équipes et résultats
+- [x] Gestion des signalements en lecture
+- [x] Liste des statistiques globales
+- [ ] Gestion complète des suspensions, corrections et doublons
+- [ ] Historique d'audit consultable depuis le panel
+- [ ] Sauvegardes et procédure de restauration testées
 
-## Phase 10 — Tests et lancement
-- [ ] Tests fonctionnels complets
-- [ ] Tests mobile et navigateurs
-- [ ] Audit de sécurité
-- [ ] Tests de charge et de fiabilité
-- [ ] Mise en production
+## 10. Tests et lancement
+- [x] Contrôle syntaxique des scripts JavaScript
+- [x] Validation JSON du manifeste
+- [x] Workflow GitHub Actions de contrôle et publication
+- [ ] Test d'exécution des migrations D1
+- [ ] Tests automatisés des routes et permissions
+- [ ] Tests OAuth, interactions Discord et bot Gateway
+- [ ] Audit sécurité et test de charge
+- [ ] Tests mobiles/PWA et lancement public
