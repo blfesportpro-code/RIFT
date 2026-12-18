@@ -16,7 +16,7 @@ Le dépôt contient actuellement un **prototype front-end**. Il permet de parcou
 - `index.html` : structure et pages du site
 - `style.css` : identité visuelle, thèmes et responsive
 - `app.js` : interactions et données de démonstration
-- `manifest.webmanifest` : configuration de base de la PWA
+- `manifest.webmanifest` : configuration de la PWA\n- `sw.js` : cache des ressources et mode hors ligne de base\n- `icon.svg` : icône vectorielle
 - `ROADMAP.md` : suivi des phases et tâches du projet
 
 ## Tester localement
@@ -54,3 +54,12 @@ Les services Cloudflare devront être configurés dans le compte du propriétair
 ## Suivi
 
 Consulter [ROADMAP.md](ROADMAP.md) pour l'avancement détaillé.
+
+## Limites à connaître
+
+- Les rencontres sont des fixtures de démonstration datées : elles ne proviennent pas d'un calendrier réel.
+- Les pourcentages et volumes de participation sont fictifs.
+- Les pronostics restent locaux à l'appareil et ne sont ni transmis ni comptabilisés dans un classement partagé.
+- Le verrouillage horaire du prototype est une aide d'interface, pas une règle de sécurité : en production, l'API devra vérifier l'heure côté serveur.
+- Le cache hors ligne améliore l'ouverture du site, mais ne rend pas les fonctionnalités connectées disponibles sans réseau.
+- La PWA doit encore être testée sur les navigateurs et appareils cibles avant d'être annoncée comme validée.
