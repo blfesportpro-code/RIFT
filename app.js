@@ -28,7 +28,7 @@ function renderHome(){
 function renderMatches(){
  let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='done'&&matchStatus(m)==='closed'));
  if($('#matchSort')?.value==='popular')list.sort((a,b)=>b.popular-a.popular);else list.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
- $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),pick=predictions[m.id],status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${m.event}</span><span class="match-state">${status==='open'?'● PRONOSTICS OUVERTS':'PRONOSTICS FERMÉS'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${a.name}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${b.name}</b><small>${b.elo} ELO</small></div></div><div class="vote-label"><span>${a.name} · ${m.votes[0]}%</span><span>${m.votes[1]}% · ${b.name}</span></div><div class="vote-bar"><span class="vote-a" style="width:${m.votes[0]}%"></span><span class="vote-b"></span></div><div class="pick-row"><button class="pick-btn ${pick===a.id?'selected':''}" data-pick="${m.id}" data-team="${a.id}" ${status!=='open'?'disabled':''}>Victoire ${a.tag}</button><button class="pick-btn ${pick===b.id?'selected':''}" data-pick="${m.id}" data-team="${b.id}" ${m.status!=='open'?'disabled':''}>Victoire ${b.tag}</button></div><div class="card-foot"><span>${matchDate(m)}</span><span>${m.format} · participation démo</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Reviens bientôt pour découvrir les prochaines rencontres.</p></div>';
+ $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),pick=predictions[m.id],status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${m.event}</span><span class="match-state">${status==='open'?'● PRONOSTICS OUVERTS':'PRONOSTICS FERMÉS'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${a.name}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${b.name}</b><small>${b.elo} ELO</small></div></div><div class="vote-label"><span>${a.name} · ${m.votes[0]}%</span><span>${m.votes[1]}% · ${b.name}</span></div><div class="vote-bar"><span class="vote-a" style="width:${m.votes[0]}%"></span><span class="vote-b"></span></div><div class="pick-row"><button class="pick-btn ${pick===a.id?'selected':''}" data-pick="${m.id}" data-team="${a.id}" ${status!=='open'?'disabled':''}>Victoire ${a.tag}</button><button class="pick-btn ${pick===b.id?'selected':''}" data-pick="${m.id}" data-team="${b.id}" ${status!=='open'?'disabled':''}>Victoire ${b.tag}</button></div><div class="card-foot"><span>${matchDate(m)}</span><span>${m.format} · participation démo</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Reviens bientôt pour découvrir les prochaines rencontres.</p></div>';
  $('[data-pick]').forEach(btn=>btn.addEventListener('click',()=>{const match=matches.find(m=>String(m.id)===btn.dataset.pick);if(!match||matchStatus(match)!=='open'){toast('Les pronostics de ce match sont fermés.');renderMatches();return;}predictions[btn.dataset.pick]=btn.dataset.team;try{localStorage.setItem('rift-picks',JSON.stringify(predictions));toast('Pronostic enregistré sur cet appareil (démo).')}catch{toast('Stockage indisponible : pronostic non conservé.')}renderMatches()}));
 }
 function renderTeams(){
@@ -64,15 +64,18 @@ $('#themeToggle').setAttribute('aria-pressed',String(document.body.classList.con
 $('#mobileMenu').addEventListener('click',()=>{
  const open=$('#sidebar').classList.toggle('open');
  $('#mobileMenu').setAttribute('aria-expanded',String(open));
+ $('#mobileMenu').setAttribute('aria-label',open?'Fermer le menu':'Ouvrir le menu');
 });
 document.addEventListener('click',e=>{
  if($('#sidebar').classList.contains('open')&&!$('#sidebar').contains(e.target)&&!$('#mobileMenu').contains(e.target)){
   $('#sidebar').classList.remove('open');$('#mobileMenu').setAttribute('aria-expanded','false');
+  $('#mobileMenu').setAttribute('aria-label','Ouvrir le menu');
  }
 });
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   $('#sidebar').classList.remove('open');$('#mobileMenu').setAttribute('aria-expanded','false');
+  $('#mobileMenu').setAttribute('aria-label','Ouvrir le menu');
   if(document.activeElement===$('#globalSearch')){$('#globalSearch').value='';$('#teamSearch').value='';renderTeams()}
  }
 });
