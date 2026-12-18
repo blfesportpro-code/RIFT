@@ -84,7 +84,7 @@ async function authCallback(request,env) {
   await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(uid,"community-member",timestamp).run();
   const signed=await sign(JSON.stringify({uid,exp:timestamp+2592000000}),env.SESSION_SECRET);
-  const siteUrl=(env.SITE_URL||env.SITE_ORIGIN).replace(/\\/+$/,""); const headers=new Headers({location:siteUrl+"/?login=success","cache-control":"no-store"}); headers.append("set-cookie",cookieHeader("rift_session",signed,2592000,"None")); headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"); return new Response(null,{status:302,headers});
+  const siteBase=env.SITE_URL||env.SITE_ORIGIN,siteUrl=siteBase.endsWith("/")?siteBase.slice(0,-1):siteBase; const headers=new Headers({location:siteUrl+"/?login=success","cache-control":"no-store"}); headers.append("set-cookie",cookieHeader("rift_session",signed,2592000,"None")); headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"); return new Response(null,{status:302,headers});
 }
 async function verifyDiscord(request,env,raw) {
   const sig=request.headers.get("X-Signature-Ed25519"),timestamp=request.headers.get("X-Signature-Timestamp");
