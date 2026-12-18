@@ -54,6 +54,7 @@ qsa('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.
 qsa('[data-go]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.go)));
 qsa('[data-filter]').forEach(b=>b.addEventListener('click',()=>{activeFilter=b.dataset.filter;qsa('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderMatches()}));
 qsa('[data-rank]').forEach(b=>b.addEventListener('click',()=>{rankMode=b.dataset.rank;qsa('[data-rank]').forEach(x=>x.classList.toggle('active',x===b));renderRanking()}));
+$('#rankingPeriod')?.addEventListener('change',async e=>{if(!window.RIFT_API?.ready)return;try{const data=await window.RIFT_API.request('/api/rankings/teams?period='+encodeURIComponent(e.target.value));const byId=new Map(data.teams.map(t=>[t.id,t]));teams.forEach(t=>{const r=byId.get(t.id)||{};t.points=Number(r.points||0);t.elo=Number(r.elo||1500);t.m=Number(r.played||0);t.w=Number(r.wins||0);t.d=Number(r.losses||0);t.diff=Number(r.diff||0)});renderRanking()}catch{toast('Classement indisponible.')}});
 $('#matchSort').addEventListener('change',renderMatches);$('#teamSearch').addEventListener('input',renderTeams);$('#teamSort').addEventListener('change',renderTeams);
 $('#themeToggle').addEventListener('click',()=>{
  const light=document.body.classList.toggle('light');
