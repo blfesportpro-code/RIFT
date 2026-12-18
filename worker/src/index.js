@@ -20,6 +20,7 @@ async function unsign(token, secret) {
     return await crypto.subtle.verify("HMAC",key,unb64(mac),enc.encode(value))?value:null;
   } catch { return null; }
 }
+function fromHex(value) { return Uint8Array.from((value.match(/.{1,2}/g)||[]).map(part=>parseInt(part,16))); }
 function cookie(request,name) {
   const raw=request.headers.get("Cookie")||"";
   const part=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="));
@@ -86,8 +87,8 @@ async function verifyDiscord(request,env,raw) {
   const sig=request.headers.get("X-Signature-Ed25519"),timestamp=request.headers.get("X-Signature-Timestamp");
   if(!sig||!timestamp||!env.DISCORD_PUBLIC_KEY) return false;
   try {
-    const key=await crypto.subtle.importKey("raw",unb64(env.DISCORD_PUBLIC_KEY),{name:"Ed25519"},false,["verify"]);
-    return await crypto.subtle.verify({name:"Ed25519"},key,unb64(sig),enc.encode(timestamp+raw));
+    const key=await crypto.subtle.importKey("raw",fromHex(env.DISCORD_PUBLIC_KEY),{name:"Ed25519"},false,["verify"]);
+    return await crypto.subtle.verify({name:"Ed25519"},key,fromHex(sig),enc.encode(timestamp+raw));
   } catch { return false; }
 }
 function interactionResponse(type,data={}) { return json({type,data}); }
@@ -156,7 +157,7 @@ async function discordInteraction(request,env) {
         const member=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL").bind(match.team_a_id,match.team_b_id,user.id).first();
         if(!member&&!isAdmin(user,env)) return interactionResponse(4,{content:"Seuls les membres des équipes concernées peuvent soumettre le résultat.",flags:64});
         const sa=Number(fields.score_a),sb=Number(fields.score_b);
-        if(!Number.isInteger(sa)||!Number.isInteger(sb)||sa<0||sb<0||sa===sb||sa>4||sb>4) return interactionResponse(4,{content:"Scores invalides.",flags:64});
+        const maxWins=match.format==="BO3"?2:match.format==="BO5"?3:4;if(!Number.isInteger(sa)||!Number.isInteger(sb)||sa<0||sb<0||sa===sb||sa>maxWins||sb>maxWins) return interactionResponse(4,{content:"Scores invalides.",flags:64});
         await env.DB.prepare("INSERT INTO match_results(id,match_id,team_a_score,team_b_score,status,submitted_by_user_id,source,created_at,updated_at) VALUES(?,?,?,?,'pending_review',?,'discord',?,?) ON CONFLICT(match_id) DO UPDATE SET team_a_score=excluded.team_a_score,team_b_score=excluded.team_b_score,status='pending_review',submitted_by_user_id=excluded.submitted_by_user_id,updated_at=excluded.updated_at").bind(id(),match.id,sa,sb,user.id,timestamp,timestamp).run();
         return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation.",flags:64});
       }
@@ -186,7 +187,7 @@ async function api(request,env,url) {
   const user=await session(request,env);
   if(method==="GET"&&path==="/api/me") { if(!user)return json({user:null}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(user.id).first(); return json({user,progress,stats,is_admin:isAdmin(user,env)}); }
   if(method==="POST"&&path==="/api/auth/logout") return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"});
-  if(method==="GET"&&path==="/api/me/predictions") {requireUser(user);const rows=await env.DB.prepare("SELECT p.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM predictions p JOIN matches m ON m.id=p.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(user.id).all();return json({predictions:rows.results});}
+  if(method==="GET"&&path==="/api/me/predictions") {requireUser(user);const rows=await env.DB.prepare("SELECT p.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name,pa.points_awarded,pa.difficulty_factor,r.team_a_score,r.team_b_score,r.status AS result_status FROM predictions p JOIN matches m ON m.id=p.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN prediction_awards pa ON pa.prediction_id=p.id LEFT JOIN match_results r ON r.match_id=m.id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(user.id).all();return json({predictions:rows.results});}
   const pred=path.match(/^\/api\/matches\/([^/]+)\/prediction$/);
   if(method==="PUT"&&pred) {
     requireUser(user);const data=await body(request),match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(pred[1]).first();
@@ -256,7 +257,7 @@ async function api(request,env,url) {
       ];
       for(const pick of correct){
         statements.push(env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp));
-        statements.push(env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST(SQRT((xp+100)/100.0) AS INTEGER)),updated_at=? WHERE user_id=?").bind(points,timestamp,pick.user_id));
+        statements.push(env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST((xp+100)/100 AS INTEGER)),updated_at=? WHERE user_id=?").bind(points,timestamp,pick.user_id));
         statements.push(env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp));
         const weeklyCorrect=await env.DB.prepare("SELECT id,starts_at,target_value FROM challenges WHERE active=1 AND challenge_type='correct_predictions' AND starts_at<=? AND ends_at>?").bind(timestamp,timestamp).all();
         for(const challenge of weeklyCorrect.results){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM prediction_awards WHERE user_id=? AND awarded_at>=?").bind(pick.user_id,challenge.starts_at).first();statements.push(env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(pick.user_id,challenge.id,count.n+1));}
