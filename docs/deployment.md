@@ -1,0 +1,100 @@
+# Déployer RIFT
+
+Cette procédure est à effectuer dans les comptes GitHub, Cloudflare et Discord du propriétaire du projet. Aucun secret ne doit être ajouté au dépôt.
+
+## 1. GitHub Pages
+
+1. Dans GitHub, ouvrir le dépôt `blfesportpro-code/RIFT`.
+2. Aller dans **Settings → Pages**.
+3. Choisir **GitHub Actions** comme source.
+4. Le workflow `.github/workflows/pages.yml` publie le site à chaque push sur `main`.
+5. L'URL du site apparaît dans Settings → Pages.
+
+Le site peut fonctionner en mode démonstration tant que `config.js` pointe sur le domaine de remplacement.
+
+## 2. Créer la base Cloudflare D1
+
+Depuis le dossier `worker` :
+
+```bash
+npm install
+npx wrangler login
+npx wrangler d1 create rift-production
+```
+
+Copier le `database_id` retourné dans `worker/wrangler.toml`, à la place de `REPLACE_WITH_YOUR_D1_DATABASE_ID`.
+
+Puis appliquer les migrations :
+
+```bash
+npx wrangler d1 migrations apply rift-production --remote
+```
+
+Les migrations créent les tables du cœur du produit, les profils, les rosters, les pronostics, les récompenses, les notifications, la communauté et les outils d'administration.
+
+## 3. Configurer Discord OAuth et le bot
+
+Dans le portail développeur Discord :
+
+- Créer une application et un bot.
+- Copier l'Application ID, le Client Secret et la Public Key.
+- Dans OAuth2, ajouter exactement l'URL de redirection : `https://TON_API/auth/discord/callback`.
+- Activer le endpoint d'interactions : `https://TON_API/discord/interactions`.
+- Le scope OAuth utilisé est uniquement `identify`.
+
+Enregistrer les secrets Worker (ne pas les mettre dans wrangler.toml) :
+
+```bash
+npx wrangler secret put DISCORD_CLIENT_ID
+npx wrangler secret put DISCORD_CLIENT_SECRET
+npx wrangler secret put DISCORD_PUBLIC_KEY
+npx wrangler secret put SESSION_SECRET
+npx wrangler secret put ADMIN_DISCORD_IDS
+```
+
+Pour `ADMIN_DISCORD_IDS`, fournir les identifiants Discord des administrateurs, séparés par des virgules.
+
+Déployer le Worker :
+
+```bash
+npx wrangler deploy
+```
+
+## 4. Enregistrer les commandes Discord
+
+Dans un terminal local, définir temporairement les variables `DISCORD_BOT_TOKEN` et `DISCORD_APPLICATION_ID`, puis exécuter :
+
+```bash
+node register-commands.mjs
+```
+
+Le token du bot ne sert qu'à enregistrer les commandes et ne doit jamais être publié. Les interactions sont ensuite vérifiées par signature avec la Public Key configurée dans le Worker.
+
+## 5. Relier le site et l'API
+
+Dans `config.js`, remplacer :
+
+- `apiBase` par l'URL HTTPS du Worker.
+- `discordInvite` par le lien d'invitation du serveur RIFT.
+
+Dans `worker/wrangler.toml`, remplacer `SITE_ORIGIN` par l'origine exacte du site (sans chemin) et `OAUTH_REDIRECT_URI` par l'URL du callback Worker. Redéployer après modification des variables publiques.
+
+**Conseil important pour les cookies de connexion :** utiliser un domaine personnalisé pour le site et un sous-domaine API du même domaine (par exemple `rift.example` et `api.rift.example`). Les navigateurs peuvent bloquer les cookies tiers si le site reste sur `github.io` et l'API sur `workers.dev`.
+
+## 6. Contrôles après déploiement
+
+- Ouvrir `https://TON_API/api/health` : doit renvoyer `ok: true`.
+- Tester la connexion Discord.
+- Vérifier l'inscription d'une équipe et sa validation par un admin.
+- Créer un match, soumettre un résultat, puis le valider.
+- Vérifier qu'un pronostic après l'heure exacte du match est refusé.
+- Vérifier les points virtuels, l'ELO, les notifications et les classements.
+- Tester l'installation PWA sur mobile.
+
+## Sécurité et limites
+
+- Ne jamais publier de token, Client Secret, SESSION_SECRET ou .dev.vars.
+- Les administrateurs sont définis par `ADMIN_DISCORD_IDS` côté Worker.
+- Les routes sensibles vérifient la session et les permissions côté serveur.
+- Les points RIFT sont virtuels, sans argent, paiement, dépôt ou retrait.
+- Les règles de forfait, confirmation adverse, paramètres ELO et barème de récompense restent modifiables selon les décisions finales du projet.
