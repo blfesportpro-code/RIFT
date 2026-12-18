@@ -80,7 +80,7 @@ async function authCallback(request,env) {
   await env.DB.prepare("INSERT INTO users(id,discord_id,username,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET username=excluded.username,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at").bind(uid,me.id,me.global_name||me.username,avatar,timestamp,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
   const signed=await sign(JSON.stringify({uid,exp:timestamp+2592000000}),env.SESSION_SECRET);
-  const headers=new Headers({location:env.SITE_ORIGIN+"/?login=success","cache-control":"no-store"}); headers.append("set-cookie",cookieHeader("rift_session",signed,2592000)); headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"); return new Response(null,{status:302,headers});
+  const headers=new Headers({location:env.SITE_ORIGIN+"/?login=success","cache-control":"no-store"}); headers.append("set-cookie",cookieHeader("rift_session",signed,2592000,"None")); headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"); return new Response(null,{status:302,headers});
 }
 async function verifyDiscord(request,env,raw) {
   const sig=request.headers.get("X-Signature-Ed25519"),timestamp=request.headers.get("X-Signature-Timestamp");
@@ -234,7 +234,7 @@ async function api(request,env,url) {
 }
 export default {
  async fetch(request,env) {
-  const url=new URL(request.url),origin=cors(request,env)||{};
+  const url=new URL(request.url),origin=cors(request,env)||{};\n  if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...origin,"access-control-allow-methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","access-control-allow-headers":"Content-Type","access-control-max-age":"86400"}});
   try {
    if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
