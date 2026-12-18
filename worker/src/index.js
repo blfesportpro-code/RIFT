@@ -168,7 +168,7 @@ async function api(request,env,url) {
   const method=request.method,path=url.pathname;
   if(method==="GET"&&path==="/api/health") return json({ok:true,service:"rift-api",time:now()});
   if(method==="GET"&&path==="/api/matches") {
-    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id) AS prediction_count,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_a_id) AS team_a_picks,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_b_id) AS team_b_picks FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
     return json({matches:rows.results});
   }
   if(method==="GET"&&path==="/api/teams") {
@@ -176,7 +176,7 @@ async function api(request,env,url) {
     return json({teams:rows.results});
   }
   if(method==="GET"&&path==="/api/rankings/teams") {
-    const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' GROUP BY t.id ORDER BY points DESC,played DESC").all();
+    const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played,COALESCE((SELECT rating_after FROM team_rating_history th WHERE th.team_id=t.id ORDER BY created_at DESC LIMIT 1),1500) AS elo FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' GROUP BY t.id ORDER BY points DESC,played DESC").all();
     return json({teams:rows.results});
   }
   if(method==="GET"&&path==="/api/rankings/predictors") {
