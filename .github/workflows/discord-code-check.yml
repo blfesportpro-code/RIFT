@@ -1,0 +1,25 @@
+name: Validate RIFT Discord bot code
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bot/**"
+      - ".github/workflows/discord-code-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Discord bot syntax
+        run: |
+          node --check bot/setup-server.mjs
+          node --check bot/index.mjs
