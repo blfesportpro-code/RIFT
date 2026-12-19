@@ -28,6 +28,7 @@
         <button class="nav-link" data-page="rankings"><span>▤</span> Classements</button>
         <button class="nav-link" data-page="news"><span>▧</span> Actualités</button>
         <button class="nav-link" data-page="community"><span>♧</span> Communauté</button>
+        <button class="nav-link" data-page="team-messages"><span>✉</span> Messagerie équipes</button>
       </nav>
       <div class="side-label side-label-spaced">PERSONNEL</div>
       <nav class="nav">
@@ -125,6 +126,7 @@
         <div class="page-title"><div><div class="eyebrow">TON ESPACE PERSONNEL</div><h1>MON PROFIL</h1><p>Connecte ton compte pour suivre tes performances.</p></div></div>
         <div class="profile-placeholder panel" id="profileSummary"><div class="avatar large">?</div><h2>TON HISTOIRE COMMENCE ICI</h2><p>Connecte ton compte Discord pour afficher tes statistiques.</p><button class="primary-btn" id="profileLogin">Connexion Discord ↗</button></div>
         <div class="stat-grid" id="profileStats"></div>
+        <section class="panel"><div class="panel-head"><h3>MES ÉQUIPES</h3></div><div id="myTeams" class="feature-list"></div></section>
         <section class="panel"><div class="panel-head"><h3>PERSONNALISER MON PROFIL</h3></div><form id="profileEdit" class="stack-form"><input id="profileDisplayName" maxlength="32" placeholder="Pseudo affiché"><textarea id="profileBio" maxlength="160" placeholder="Ta présentation (160 caractères maximum)"></textarea><select id="profileFavoriteTeam"><option value="">Aucune équipe favorite</option></select><button class="primary-btn">Enregistrer mon profil</button></form></section>
         <div class="content-grid"><section class="panel"><div class="panel-head"><h3>HISTORIQUE DES PRONOSTICS</h3></div><div id="predictionHistory" class="feature-list"></div></section><section class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3></div><div id="notificationList" class="feature-list"></div></section></div>
       </section>
@@ -144,6 +146,25 @@
         <section class="panel"><div class="panel-head"><h3>COMMENTAIRES DE MATCH</h3></div><label class="muted" for="communityMatch">Rencontre</label><select id="communityMatch"></select><form id="commentForm" class="stack-form"><textarea id="communityComment" maxlength="1000" placeholder="Écris un commentaire respectueux..." required></textarea><button class="primary-btn">Publier</button></form><div id="communityComments" class="feature-list"></div></section></div>
         <section class="panel"><div class="panel-head"><h3>COMPARER UN PROFIL</h3></div><form id="compareForm" class="inline-form"><input id="compareUserId" placeholder="ID utilisateur RIFT de ton ami" required><button class="small-action">Comparer</button></form><div id="compareResult" class="feature-list"></div></section>
         <section class="panel"><div class="panel-head"><h3>DUELS ENTRE AMIS</h3></div><form id="duelForm" class="inline-form"><input id="duelOpponent" placeholder="ID utilisateur RIFT de ton ami" required><button class="primary-btn">Défier</button></form><div id="duelList" class="feature-list"></div></section>
+      </section>
+      <section class="page" id="page-team-messages">
+        <div class="page-title"><div><div class="eyebrow">COMMUNICATION PRIVÉE</div><h1>MESSAGERIE DES ÉQUIPES</h1><p>Échange avec les autres équipes depuis une équipe que tu gères.</p></div></div>
+        <div class="content-grid">
+          <section class="panel">
+            <div class="panel-head"><h3>NOUVELLE CONVERSATION</h3></div>
+            <form id="teamConversationForm" class="stack-form">
+              <label for="conversationOwnTeam">Mon équipe</label><select id="conversationOwnTeam" required><option value="">Choisir mon équipe</option></select>
+              <label for="conversationOtherTeam">Équipe à contacter</label><select id="conversationOtherTeam" required><option value="">Choisir une équipe</option></select>
+              <button class="primary-btn">Ouvrir une conversation</button>
+            </form>
+            <div class="panel-head"><h3>MES CONVERSATIONS</h3></div><div id="teamConversationList" class="feature-list"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h3 id="teamChatTitle">MESSAGES</h3></div>
+            <div id="teamChatMessages" class="feature-list"><div class="empty-state"><p>Sélectionne une conversation pour afficher les messages.</p></div></div>
+            <form id="teamMessageForm" class="inline-form"><input id="teamMessageInput" maxlength="2000" placeholder="Écris un message..." required><button class="primary-btn">Envoyer</button></form>
+          </section>
+        </div>
       </section>
       <section class="page" id="page-admin">
         <div class="page-title"><div><div class="eyebrow">ESPACE SÉCURISÉ</div><h1>ADMINISTRATION</h1><p>Validation des équipes, résultats et signalements.</p></div></div>
