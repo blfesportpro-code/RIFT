@@ -41,6 +41,19 @@
       notificationsBox.innerHTML=items.length?'<button class="small-action" data-read-all>Tout marquer comme lu</button>'+items.map(n=>'<div class="feature-row"><div><b>'+esc(n.title)+'</b><small>'+esc(n.body)+'</small></div><time>'+new Date(n.created_at).toLocaleDateString("fr-FR")+'</time>'+(!n.read_at?'<button class="small-action" data-notification-read="'+esc(n.id)+'">Lu</button>':'')+'</div>').join(""):empty("Tu es à jour.");
     }catch(err){notificationsBox.innerHTML=empty("Notifications indisponibles : "+err.message);}
   }
+  async function openMemberProfile(memberId){
+    const detail=$("#publicProfileDetail");
+    if(!detail)return;
+    document.querySelector('[data-page="profile"]')?.click();
+    detail.hidden=false;
+    detail.innerHTML=empty("Chargement du profil…");
+    try{
+      const data=await api().request("/api/members/"+encodeURIComponent(memberId));
+      const m=data.member||{},favorite=m.favorite_team;
+      detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">PROFIL PUBLIC RIFT</div><h3>'+esc(m.display_name||m.username||"Membre RIFT")+'</h3></div><button class="small-action" id="closePublicProfile">Fermer</button></div><div class="team-profile-member">'+(m.avatar_url?'<img src="'+esc(m.avatar_url)+'" alt="">':'<span class="team-member-avatar">'+esc((m.display_name||m.username||"?").slice(0,1).toUpperCase())+'</span>')+'<div><b>'+esc(m.display_name||m.username||"Membre RIFT")+'</b><small>@'+esc(m.username||"membre")+'</small></div></div><section class="team-profile-section"><h3>PRÉSENTATION</h3><p>'+esc(m.bio||"Ce membre n’a pas encore ajouté de présentation.")+'</p></section><section class="team-profile-section"><h3>ÉQUIPE FAVORITE</h3><p>'+(favorite?esc(favorite.name):"Aucune équipe favorite renseignée.")+'</p></section><section class="team-profile-section"><h3>ÉQUIPES</h3><div class="team-profile-roster">'+((m.teams||[]).map(t=>'<span class="count-pill">'+esc(t.name)+' · '+esc(t.role)+'</span>').join("")||'<p class="muted">Ce membre ne fait partie d’aucune équipe vérifiée.</p>')+'</div></section>';
+      detail.scrollIntoView({behavior:"smooth",block:"start"});
+    }catch(err){detail.innerHTML='<div class="panel-head"><h3>PROFIL INDISPONIBLE</h3><button class="small-action" id="closePublicProfile">Fermer</button></div>'+empty("Impossible de charger ce profil : "+err.message);}
+  }
   async function news() {
     const data=await api().request("/api/news");
     $("#newsList").innerHTML=(data.news||[]).length?data.news.map(n=>'<article class="feature-row vertical"><div><small>'+new Date(n.published_at).toLocaleDateString("fr-FR")+'</small><h3>'+esc(n.title)+'</h3><p>'+esc(n.summary)+'</p></div></article>').join(""):empty("Aucune actualité publiée pour le moment.");
@@ -147,6 +160,8 @@
         detail.scrollIntoView({behavior:"smooth",block:"start"});
       }}catch(err){say("Fiche équipe indisponible.");}}
 
+    if(e.target.id==="closePublicProfile"){$("#publicProfileDetail").hidden=true;return;}
+    if(e.target.closest("[data-open-member]")){await openMemberProfile(e.target.closest("[data-open-member]").dataset.openMember);return;}
     if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}
     if(e.target.id==="deleteAccount"){if(!window.confirm("Supprimer ton compte RIFT et anonymiser tes données personnelles ? Cette action est irréversible."))return;try{await api().request("/api/me",{method:"DELETE"});location.reload();}catch(err){say("Suppression impossible : "+err.message);}return;}
     try{
@@ -196,8 +211,9 @@
       (data.teams||[]).forEach(t=>rows.push({type:"teams",id:t.id,label:t.name,kind:"Équipe"}));
       (data.matches||[]).forEach(m=>rows.push({type:"matches",id:m.id,label:m.team_a_name+" vs "+m.team_b_name,kind:"Match"}));
       (data.news||[]).forEach(n=>rows.push({type:"news",id:n.id,label:n.title,kind:"Actualité"}));
+      (data.members||[]).forEach(m=>rows.push({type:"profile",id:m.id,label:m.display_name||m.username,kind:"Membre"}));
       box.innerHTML=rows.length?rows.map(x=>'<button class="search-result" data-search-page="'+esc(x.type)+'" data-search-id="'+esc(x.id)+'"><small>'+esc(x.kind)+'</small><b>'+esc(x.label)+'</b></button>').join(""):empty("Aucun résultat.");box.hidden=false;
     }catch{box.hidden=true;}},180);
   });
-  document.addEventListener("click",e=>{const result=e.target.closest("[data-search-page]");if(!result)return;const page=result.dataset.searchPage;document.querySelector("[data-page=\""+page+"\"]")?.click();if(page==="teams"){const card=document.querySelector('[data-team="'+CSS.escape(result.dataset.searchId)+'"]');card?.click();}$("#searchResults").hidden=true;});
+  document.addEventListener("click",e=>{const result=e.target.closest("[data-search-page]");if(!result)return;const page=result.dataset.searchPage;if(page==="profile"){openMemberProfile(result.dataset.searchId);}else{document.querySelector("[data-page=\""+page+"\"]")?.click();if(page==="teams"){const card=document.querySelector('[data-team="'+CSS.escape(result.dataset.searchId)+'"]');card?.click();}}$("#searchResults").hidden=true;});
 })();
