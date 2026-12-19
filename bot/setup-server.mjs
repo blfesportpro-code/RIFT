@@ -152,15 +152,34 @@ client.once("ready", async () => {
       const category = await guild.channels.create({name:group.name,type:ChannelType.GuildCategory,permissionOverwrites:overwrites,reason:"Nouvelle organisation RIFT"});
       categoryMap.set(group.name,category);
       for (const channelName of group.channels) {
-        const channel = await guild.channels.create({
+        await guild.channels.create({
           name:channelName,type:ChannelType.GuildText,parent:category.id,
           topic:descriptions[channelName] || "Espace RIFT : respecte le règlement et reste dans le sujet.",
           reason:"Nouvelle organisation RIFT"
         });
-        if (channelName === "bienvenue") await channel.send(welcomeText);
-        else if (channelName === "reglement") await sendPanel(channel,rulesText,[{type:1,components:[{type:2,style:3,label:"J'accepte le règlement",custom_id:"rift:accept_rules"}]}]);
-        else if (channelName === "choisir-mes-interets") await sendPanel(channel,interestText,[{type:1,components:[{type:3,custom_id:"rift:interests",placeholder:"Choisis tes centres d'intérêt",min_values:0,max_values:4,options:interestOptions}]}]);
-        else await channel.send(channelMessages[channelName] || "Bienvenue dans ce salon RIFT. Respecte le règlement et reste dans le sujet.");
+      }
+    }
+
+    // Tous les salons existent maintenant : on peut convertir les références #salon
+    // en vraies mentions Discord, même lorsque le salon cible a été créé plus tard.
+    const channelMap = new Map(
+      [...guild.channels.cache.values()]
+        .filter(channel => channel.type === ChannelType.GuildText)
+        .map(channel => [channel.name, channel])
+    );
+    const linkChannelReferences = content => content.replace(/#([a-z0-9-]+)/g, (match, slug) => {
+      const target = channelMap.get(slug);
+      return target ? `<#${target.id}>` : match;
+    });
+
+    for (const group of groups) {
+      for (const channelName of group.channels) {
+        const channel = channelMap.get(channelName);
+        if (!channel) throw new Error("Salon introuvable après création : " + channelName);
+        if (channelName === "bienvenue") await channel.send(linkChannelReferences(welcomeText));
+        else if (channelName === "reglement") await sendPanel(channel,linkChannelReferences(rulesText),[{type:1,components:[{type:2,style:3,label:"J'accepte le règlement",custom_id:"rift:accept_rules"}]}]);
+        else if (channelName === "choisir-mes-interets") await sendPanel(channel,linkChannelReferences(interestText),[{type:1,components:[{type:3,custom_id:"rift:interests",placeholder:"Choisis tes centres d'intérêt",min_values:0,max_values:4,options:interestOptions}]}]);
+        else await channel.send(linkChannelReferences(channelMessages[channelName] || "Bienvenue dans ce salon RIFT. Respecte le règlement et reste dans le sujet."));
       }
     }
     const rulesChannel = guild.channels.cache.find(c=>c.name==="reglement");
