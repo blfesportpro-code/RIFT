@@ -452,7 +452,7 @@ async function api(request,env,url) {
       env.DB.prepare("SELECT u.id,u.username,u.display_name,u.avatar_url,tm.role,tm.joined_at FROM team_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND tm.left_at IS NULL ORDER BY CASE tm.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,tm.joined_at").bind(team.id).all(),
       env.DB.prepare("SELECT rvm.player_tag FROM roster_versions rv JOIN roster_version_members rvm ON rvm.roster_version_id=rv.id WHERE rv.team_id=? AND rv.id=(SELECT id FROM roster_versions WHERE team_id=? ORDER BY version_number DESC LIMIT 1) ORDER BY rvm.player_tag").bind(team.id,team.id).all(),
       env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,m.status,a.name AS team_a_name,b.name AS team_b_name,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE (m.team_a_id=? OR m.team_b_id=?) AND m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at DESC LIMIT 8").bind(team.id,team.id).all(),
-      env.DB.prepare("SELECT i.id,i.name,i.description,i.item_type,i.asset_key,inv.equipped_at FROM team_inventory inv JOIN team_shop_items i ON i.id=inv.item_id WHERE inv.team_id=? AND inv.equipped_at IS NOT NULL ORDER BY i.item_type").bind(team.id).all()
+      env.DB.prepare("SELECT i.id,i.name,i.description,i.item_type,i.asset_key,i.variant_key,inv.equipped_at FROM team_inventory inv JOIN team_shop_items i ON i.id=inv.item_id WHERE inv.team_id=? AND inv.equipped_at IS NOT NULL ORDER BY i.item_type").bind(team.id).all()
     ]);
     const rosterRows=await env.DB.prepare("SELECT tr.id,tr.name,rv.id AS version_id,rv.version_number FROM team_rosters tr LEFT JOIN roster_versions rv ON rv.roster_id=tr.id AND rv.version_number=(SELECT MAX(v.version_number) FROM roster_versions v WHERE v.roster_id=tr.id) WHERE tr.team_id=? ORDER BY tr.created_at,tr.name").bind(team.id).all();
     const rosters=[];
@@ -675,7 +675,7 @@ async function api(request,env,url) {
   if(method==="POST"&&teamPurchase){
     requireUser(user);const data=await body(request),membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamPurchase[1],user.id).first();
     if(!membership||!["owner","manager"].includes(membership.role))return json({error:"team_manager_required"},403);
-    const item=await env.DB.prepare("SELECT * FROM team_shop_items WHERE id=? AND active=1 AND (team_id IS NULL OR team_id=?)").bind(data.item_id).first();
+    const item=await env.DB.prepare("SELECT * FROM team_shop_items WHERE id=? AND active=1 AND (team_id IS NULL OR team_id=?)").bind(data.item_id,teamPurchase[1]).first();
     if(!item)return json({error:"shop_item_not_found"},404);
     const team=await env.DB.prepare("SELECT team_points FROM teams WHERE id=?").bind(teamPurchase[1]).first();
     if(!team||team.team_points<item.cost_points)return json({error:"insufficient_team_points"},409);
