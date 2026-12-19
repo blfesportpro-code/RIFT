@@ -160,7 +160,7 @@ async function discordInteraction(request,env) {
       if(name==="rift:match:create") {
         const scheduled=Date.parse(fields.scheduled_at),format=fields.format.toUpperCase();
         if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format)) return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
-        const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
+        const own=await env.DB.prepare("SELECT tm.role FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
         const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(fields.team_b).first();
         if(!opponent)return interactionResponse(4,{content:"Equipe adverse non verifiee.",flags:64});if(fields.team_a===fields.team_b)return interactionResponse(4,{content:"Un match doit opposer deux équipes différentes.",flags:64});
         if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
