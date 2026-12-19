@@ -22,7 +22,9 @@ jobs:
       - name: Install bot dependencies
         run: npm install --no-audit --no-fund
       - name: Validate Discord rebuild script
-        run: node --check setup-server.mjs
+        run: |
+          node --check setup-server.mjs
+          node --check index.mjs
       - name: Rebuild Discord server (deletes old channels and unmanaged roles)
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
