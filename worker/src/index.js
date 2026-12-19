@@ -447,7 +447,8 @@ async function api(request,env,url) {
       await env.DB.batch([
         env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=?").bind(timestamp,res.match_id),
         env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_a_id,res.match_id,ratingA.rating,nextA,timestamp),
-        env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_b_id,res.match_id,ratingB.rating,nextB,timestamp)
+        env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) VALUES(?,?,?,?,?,?)").bind(id(),res.team_b_id,res.match_id,ratingB.rating,nextB,timestamp),
+        env.DB.prepare("UPDATE teams SET team_points=team_points+10 WHERE id=?").bind(winner)
       ]);
       for(const pick of correct){
         const inserted=await env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp).run();
