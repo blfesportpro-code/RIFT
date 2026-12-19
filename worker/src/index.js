@@ -438,7 +438,7 @@ async function api(request,env,url) {
      const timestamp=now();
      const results=await env.DB.batch([
        env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points-?,updated_at=? WHERE user_id=? AND prediction_points>=? AND NOT EXISTS(SELECT 1 FROM user_inventory WHERE user_id=? AND item_id=?)").bind(item.cost_points,timestamp,user.id,item.cost_points,user.id,item.id),
-       env.DB.prepare("INSERT OR IGNORE INTO user_inventory(user_id,item_id,purchased_at) SELECT ?,?,?,? WHERE changes()=1").bind(user.id,item.id,timestamp)
+       env.DB.prepare("INSERT OR IGNORE INTO user_inventory(user_id,item_id,purchased_at) SELECT ?,?,? WHERE changes()=1").bind(user.id,item.id,timestamp)
      ]);
      if(!results[1]?.meta?.changes)return json({error:"insufficient_points_or_item_already_owned"},409);
      return json({ok:true,item_id:item.id,remaining_points:(await env.DB.prepare("SELECT prediction_points FROM user_progress WHERE user_id=?").bind(user.id).first())?.prediction_points??0});
