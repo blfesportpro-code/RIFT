@@ -95,6 +95,13 @@
     }
     const [mine,conversations,shop]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations"),api().request("/api/team-shop")]);
     const teams=mine.teams||[];
+    const shopTeams=teams.filter(t=>["owner","manager"].includes(t.role));
+    const shopSelect=$("#teamShopSelect");
+    const previousShopTeam=shopSelect.value;
+    shopSelect.innerHTML='<option value="">Choisir une équipe</option>'+shopTeams.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
+    const selectedShopTeam=shopTeams.some(t=>t.id===previousShopTeam)?previousShopTeam:(shopTeams[0]?.id||"");
+    shopSelect.value=selectedShopTeam;
+    await renderTeamShop(shop.items||[],selectedShopTeam);
     await renderRosterManagement(teams);
     const teamRows=await Promise.all(teams.map(async t=>{
       let members=[];
