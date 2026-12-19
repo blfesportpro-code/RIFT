@@ -122,7 +122,7 @@ async function storeTeamLogo(env, attachment, requestUrl) {
   let source;
   try { source=new URL(attachment.url); } catch { throw Object.assign(new Error("logo_invalid_url"),{status:400}); }
   if(source.protocol!=="https:"||!["cdn.discordapp.com","media.discordapp.net"].includes(source.hostname)) throw Object.assign(new Error("logo_invalid_source"),{status:400});
-  const response=await fetch(source.toString(),{redirect:"error"});
+  const response=await fetch(source.toString(),{redirect:"manual"});
   if(!response.ok) throw Object.assign(new Error("logo_download_failed"),{status:502});
   const bytes=new Uint8Array(await response.arrayBuffer());
   if(bytes.byteLength<1||bytes.byteLength>maxBytes) throw Object.assign(new Error("logo_invalid_size"),{status:400});
