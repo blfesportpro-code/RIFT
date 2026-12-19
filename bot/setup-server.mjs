@@ -13,7 +13,6 @@ const roles = [
   ["Support", 0x3498db],
   ["Responsable équipes", 0x9b59b6],
   ["Membre", 0x2ecc71],
-  ["Nouveau membre", 0x95a5a6],
   ["Intérêt • Équipes", 0x5865f2],
   ["Intérêt • Compétition", 0xeb459e],
   ["Intérêt • Communauté", 0x57f287],
