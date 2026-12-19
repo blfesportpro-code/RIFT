@@ -12,7 +12,7 @@ function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('sh
 function renderHome(){
  $('#homeMatches').innerHTML=matches.length?[...matches].sort((a,b)=>new Date(a.startAt)-new Date(b.startAt)).slice(0,3).map(m=>{let a=team(m.a),b=team(m.b);return `<div class="match-row"><div class="team-inline">${logo(a)}<b>${escHTML(a.name)}</b></div><div class="vs">VS</div><div class="team-inline right"><b>${escHTML(b.name)}</b>${logo(b)}</div><div class="match-time"><b>${matchDate(m).split(' · ')[1]}</b>${matchDate(m).split(' · ')[0]}</div></div>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH PROGRAMMÉ</h3><p>Les rencontres publiées apparaîtront ici.</p></div>';
  $('#homeRanking').innerHTML=teams.length?teams.slice(0,4).map((t,i)=>`<div class="rank-mini-row"><span class="rank-num">${String(i+1).padStart(2,'0')}</span><div><b>${escHTML(t.name)}</b><small>${t.w} V · ${t.d} D</small></div><span class="rank-points">${t.points} pts</span></div>`).join(''):'<div class="empty-state"><p>Le classement apparaîtra après les premiers résultats validés.</p></div>';
- $('#featuredTeams').innerHTML=teams.length?teams.slice(0,3).map(t=>`<div class="featured-team">${logo(t)}<div><b>${escHTML(t.name)}</b><small>${t.elo} ELO</small></div></div>`).join(''):'<div class="empty-state"><p>Les équipes vérifiées apparaîtront ici.</p></div>';
+ $('#featuredTeams').innerHTML=teams.length?teams.slice(0,3).map(t=>`<div class="featured-team">${logo(t)}<div><b>${escHTML(t.name)}</b><small>${t.elo==null?'Non défini':t.elo+' ELO'}</small></div></div>`).join(''):'<div class="empty-state"><p>Les équipes vérifiées apparaîtront ici.</p></div>';
 }
 function renderMatches(){
  let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='live'&&matchStatus(m)==='live')||(activeFilter==='done'&&matchStatus(m)==='done'));
@@ -21,14 +21,14 @@ function renderMatches(){
 }
 function renderTeams(){
  let q=($('#teamSearch')?.value||'').toLowerCase(),list=teams.filter(t=>t.name.toLowerCase().includes(q));
- let sort=$('#teamSort')?.value||'rank';list.sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='elo'?b.elo-a.elo:b.points-a.points);
- $('#teamsGrid').innerHTML=list.map(t=>`<article class="team-card" data-team="${t.id}" tabindex="0" role="button" aria-label="Voir le détail de ${escHTML(t.name)}">${logo(t)}<div><b>${escHTML(t.name)}</b><small>${t.w} victoires · ${t.d} défaites</small></div><div class="team-elo">${t.elo}<small>ELO</small></div></article>`).join('')||'<div class="empty-state">Aucune équipe trouvée.</div>';
+ let sort=$('#teamSort')?.value||'rank';list.sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='elo'?(b.elo??-1)-(a.elo??-1):b.points-a.points);
+ $('#teamsGrid').innerHTML=list.map(t=>`<article class="team-card" data-team="${t.id}" tabindex="0" role="button" aria-label="Voir le détail de ${escHTML(t.name)}">${logo(t)}<div><b>${escHTML(t.name)}</b><small>${t.w} victoires · ${t.d} défaites</small></div><div class="team-elo">${t.elo==null?'—':t.elo}<small>ELO</small></div></article>`).join('')||'<div class="empty-state">Aucune équipe trouvée.</div>';
 }
 function renderRanking(){
- let sorted=[...teams].sort((a,b)=>rankMode==='points'?b.points-a.points:b.elo-a.elo);
+ let sorted=[...teams].sort((a,b)=>rankMode==='points'?b.points-a.points:(b.elo??-1)-(a.elo??-1));
  $('#rankingTitle').textContent=rankMode==='points'?'CLASSEMENT GÉNÉRAL':'CLASSEMENT ELO';
  $('#scoreHead').textContent=rankMode==='points'?'POINTS':'ELO';
- $('#rankingBody').innerHTML=sorted.length?sorted.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><div class="table-team">${logo(t)}<b>${escHTML(t.name)}</b></div></td><td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.diff>0?'+':''}${t.diff}</td><td class="score-cell">${rankMode==='points'?t.points+' pts':t.elo}</td></tr>`).join(''):'<tr><td colspan="7">Aucun résultat officiel pour le moment.</td></tr>';
+ $('#rankingBody').innerHTML=sorted.length?sorted.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><div class="table-team">${logo(t)}<b>${escHTML(t.name)}</b></div></td><td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.diff>0?'+':''}${t.diff}</td><td class="score-cell">${rankMode==='points'?t.points+' pts':(t.elo??'—')}</td></tr>`).join(''):'<tr><td colspan="7">Aucun résultat officiel pour le moment.</td></tr>';
 }
 function navigate(page){
  qsa('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
@@ -41,7 +41,7 @@ qsa('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.
 qsa('[data-go]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.go)));
 qsa('[data-filter]').forEach(b=>b.addEventListener('click',()=>{activeFilter=b.dataset.filter;qsa('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderMatches()}));
 qsa('[data-rank]').forEach(b=>b.addEventListener('click',()=>{rankMode=b.dataset.rank;qsa('[data-rank]').forEach(x=>x.classList.toggle('active',x===b));renderRanking()}));
-$('#rankingPeriod')?.addEventListener('change',async e=>{if(!window.RIFT_API?.ready)return;try{const data=await window.RIFT_API.request('/api/rankings/teams?period='+encodeURIComponent(e.target.value));const byId=new Map(data.teams.map(t=>[t.id,t]));teams.forEach(t=>{const r=byId.get(t.id)||{};t.points=Number(r.points||0);t.elo=Number(r.elo||1500);t.m=Number(r.played||0);t.w=Number(r.wins||0);t.d=Number(r.losses||0);t.diff=Number(r.diff||0)});renderRanking()}catch{toast('Classement indisponible.')}});
+$('#rankingPeriod')?.addEventListener('change',async e=>{if(!window.RIFT_API?.ready)return;try{const data=await window.RIFT_API.request('/api/rankings/teams?period='+encodeURIComponent(e.target.value));const byId=new Map(data.teams.map(t=>[t.id,t]));teams.forEach(t=>{const r=byId.get(t.id)||{};t.points=Number(r.points||0);t.elo=r.elo==null?null:Number(r.elo);t.m=Number(r.played||0);t.w=Number(r.wins||0);t.d=Number(r.losses||0);t.diff=Number(r.diff||0)});renderRanking()}catch{toast('Classement indisponible.')}});
 $('#matchSort')?.addEventListener('change',renderMatches);$('#teamSearch').addEventListener('input',renderTeams);$('#teamSort').addEventListener('change',renderTeams);
 $('#themeToggle').addEventListener('click',()=>{
  const light=document.body.classList.toggle('light');
