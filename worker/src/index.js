@@ -124,8 +124,8 @@ async function authCallback(request,env) {
   await env.DB.prepare("INSERT INTO users(id,discord_id,username,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET username=excluded.username,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at").bind(uid,me.id,me.global_name||me.username,avatar,timestamp,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(uid,"community-member",timestamp).run();
-  const handoff=crypto.randomUUID()+crypto.randomUUID(),digest=await crypto.subtle.digest("SHA-256",enc.encode(handoff));
-  const handoffHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  const handoff=crypto.randomUUID()+crypto.randomUUID(),handoffDigest=await crypto.subtle.digest("SHA-256",enc.encode(handoff));
+  const handoffHash=Array.from(new Uint8Array(handoffDigest),b=>b.toString(16).padStart(2,"0")).join("");
   await env.DB.prepare("INSERT INTO auth_handoffs(code_hash,user_id,expires_at) VALUES(?,?,?)").bind(handoffHash,uid,timestamp+60000).run();
   const siteBase=env.SITE_URL||env.SITE_ORIGIN,siteUrl=siteBase.endsWith("/")?siteBase.slice(0,-1):siteBase;
   const headers=new Headers({location:siteUrl+"/#rift_code="+encodeURIComponent(handoff),"cache-control":"no-store","referrer-policy":"no-referrer"});
