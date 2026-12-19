@@ -152,11 +152,14 @@ client.once("ready", async () => {
       const category = await guild.channels.create({name:group.name,type:ChannelType.GuildCategory,permissionOverwrites:overwrites,reason:"Nouvelle organisation RIFT"});
       categoryMap.set(group.name,category);
       for (const channelName of group.channels) {
-        await guild.channels.create({
+        const channel = await guild.channels.create({
           name:channelName,type:ChannelType.GuildText,parent:category.id,
           topic:descriptions[channelName] || "Espace RIFT : respecte le règlement et reste dans le sujet.",
           reason:"Nouvelle organisation RIFT"
         });
+        // Synchronise explicitement les permissions de chaque salon avec sa catégorie.
+        // Sans cette étape, les salons créés via l'API peuvent ne pas hériter des overwrites.
+        await channel.lockPermissions();
       }
     }
 
