@@ -27,17 +27,28 @@
 
 Les permissions du site sont vérifiées côté Worker. Un rôle Discord ne doit pas être considéré comme suffisant à lui seul : l'identité Discord doit être liée à un compte RIFT et l'appartenance à l'équipe est vérifiée en base.
 
-## Création automatique de la structure
+## Création automatique depuis GitHub
 
-Le script `bot/setup-server.mjs` crée les trois catégories, les salons listés ci-dessus et les quatre rôles. Il est conçu pour être relancé sans dupliquer les éléments déjà présents. Il ne supprime et ne modifie aucun salon ou rôle existant.
+Le workflow `.github/workflows/setup-discord.yml` lance le script sans rien installer sur ton PC. Il crée les trois catégories, les salons listés ci-dessus et les quatre rôles. Il peut être relancé sans dupliquer les éléments déjà présents et ne supprime aucun élément existant.
 
-Depuis le dossier `bot` :
+### 1. Ajouter les deux secrets GitHub
 
-1. Installer les dépendances avec `npm install`.
-2. Créer un fichier local `.env` contenant `DISCORD_BOT_TOKEN=...` et `DISCORD_GUILD_ID=...`.
-3. Lancer `npm run setup-server`.
+Dans le dépôt RIFT, ouvre **Settings → Secrets and variables → Actions → New repository secret** et ajoute :
 
-Le bot doit avoir les permissions **Gérer les salons** et **Gérer les rôles** sur le serveur. N'active pas la permission Administrateur. Ne partage jamais le token du bot dans un message ou une capture d'écran. Le fichier `.env` ne doit pas être envoyé sur GitHub.
+- `DISCORD_BOT_TOKEN` : le token du bot, depuis Discord Developer Portal → application RIFT Bot → Bot → Reset Token / Copy Token.
+- `DISCORD_GUILD_ID` : l'identifiant du serveur Discord RIFT.
+
+Ne colle jamais le token dans le code, une issue, un message ou une capture. Ajoute-le uniquement comme secret GitHub. Si le token a déjà été exposé, régénère-le avant utilisation.
+
+### 2. Vérifier les permissions Discord
+
+Le bot doit avoir **Gérer les salons** et **Gérer les rôles** sur le serveur. Il n'a pas besoin de la permission Administrateur.
+
+### 3. Lancer le workflow
+
+Dans GitHub : dépôt RIFT → **Actions** → **Configurer le serveur Discord** → **Run workflow** → **Run workflow**.
+
+Attends la fin du travail. Le journal indiquera les catégories, salons et rôles créés ou déjà présents. Si le workflow échoue, ouvre son journal et copie uniquement le message d'erreur, jamais les secrets.
 
 ## Commandes prises en charge
 
