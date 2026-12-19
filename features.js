@@ -112,14 +112,37 @@
     $("#teamConversationList").innerHTML=(conversations.conversations||[]).map(c=>'<button type="button" class="feature-row" data-open-team-conversation="'+esc(c.id)+'"><b>'+esc(c.team_a_name)+' ↔ '+esc(c.team_b_name)+'</b><small>'+esc(c.last_message||"Nouvelle conversation")+'</small></button>').join("")||empty("Aucune conversation. Tu peux en ouvrir une avec une autre équipe.");
   }
 
+  function teamCosmeticPreview(item,team){
+    const color=/^#[0-9a-fA-F]{6}$/.test(team.primary_color||"")?team.primary_color:"#7657FF";
+    const logo=/^https:\/\//i.test(team.logo_url||"")?esc(team.logo_url):"";
+    const name=esc(team.name||"ÉQUIPE");
+    const type=item.item_type;
+    let art="";
+    if(type==="banner"){
+      art='<rect width="640" height="180" rx="22" fill="#101321"/><path d="M0 145 L640 15 V180 H0Z" fill="'+color+'" opacity=".72"/><circle cx="540" cy="90" r="115" fill="'+color+'" opacity=".25"/><text x="34" y="75" fill="#fff" font-size="32" font-weight="800">'+name+'</text><text x="36" y="112" fill="#fff" opacity=".8" font-size="14">RIFT · TEAM IDENTITY</text><circle cx="535" cy="90" r="54" fill="#fff" fill-opacity=".12" stroke="#fff" stroke-opacity=".7" stroke-width="3"/>';
+      if(logo)art+='<image href="'+logo+'" x="495" y="50" width="80" height="80" preserveAspectRatio="xMidYMid meet"/>';
+    }else if(type==="frame"){
+      art='<rect width="240" height="240" rx="32" fill="#151827"/><circle cx="120" cy="120" r="88" fill="none" stroke="'+color+'" stroke-width="17"/><circle cx="120" cy="120" r="72" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="3" stroke-dasharray="8 7"/><circle cx="120" cy="120" r="59" fill="#24283a"/>';
+      if(logo)art+='<image href="'+logo+'" x="76" y="76" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>';
+      art+='<path d="M35 35 L65 35 L35 65 M205 35 L175 35 L205 65 M35 205 L65 205 L35 175 M205 205 L175 205 L205 175" fill="none" stroke="'+color+'" stroke-width="8" stroke-linecap="round"/>';
+    }else{
+      art='<rect width="240" height="240" rx="30" fill="#111525"/><path d="M120 18 L205 55 L190 160 L120 220 L50 160 L35 55Z" fill="'+color+'" stroke="#fff" stroke-width="5"/><path d="M120 38 L185 67 L173 151 L120 194 L67 151 L55 67Z" fill="#101321" opacity=".35"/>';
+      if(logo)art+='<image href="'+logo+'" x="75" y="75" width="90" height="90" preserveAspectRatio="xMidYMid meet"/>';
+      art+='<path d="M120 18 L120 220" stroke="#fff" stroke-opacity=".2" stroke-width="2"/>';
+    }
+    const w=type==="banner"?640:240,h=type==="banner"?180:240;
+    return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 '+w+' '+h+'">'+art+'</svg>');
+  }
   async function renderTeamShop(items,teamId){
     const grid=$("#teamShopGrid");if(!grid)return;
     if(!teamId){grid.innerHTML=empty("Choisis une équipe que tu gères pour accéder à sa boutique.");return;}
     try{
-      const data=await api().request("/api/teams/"+encodeURIComponent(teamId)+"/inventory");
+      const [data,mine]=await Promise.all([api().request("/api/teams/"+encodeURIComponent(teamId)+"/inventory"),api().request("/api/me/teams")]);
       const owned=new Map((data.inventory||[]).map(item=>[item.id,item]));
-      const mine=await api().request("/api/me/teams"),team=(mine.teams||[]).find(t=>t.id===teamId);
-      grid.innerHTML='<div class="feature-row"><b>Solde de l’équipe</b><strong>'+Number(team?.team_points||0)+' points</strong></div>'+(items||[]).map(item=>'<article class="reward-card"><small>'+esc(item.item_type)+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(item.description)+'</p><b>'+Number(item.cost_points)+' points équipe</b>'+(owned.has(item.id)?(owned.get(item.id).equipped_at?'<p>Équipé</p>':'<button class="small-action" data-team-equip="'+esc(item.id)+'" data-team-id="'+esc(teamId)+'">Équiper</button>'):'<button class="small-action" data-team-buy="'+esc(item.id)+'" data-team-id="'+esc(teamId)+'">Acheter</button>')+'</article>').join("");
+      const team=(mine.teams||[]).find(t=>t.id===teamId);
+      if(!team){grid.innerHTML=empty("Cette équipe n’est pas accessible.");return;}
+      const products=(items||[]).filter(item=>["badge","banner","frame"].includes(item.item_type));
+      grid.innerHTML='<div class="feature-row"><b>Solde de l’équipe</b><strong>'+Number(team.team_points||0)+' points</strong></div><p class="muted">Créations générées automatiquement à partir du logo et de la couleur de '+esc(team.name)+'.</p>'+products.map(item=>'<article class="reward-card"><img src="'+teamCosmeticPreview(item,team)+'" alt="'+esc(item.name)+' personnalisé pour '+esc(team.name)+'" loading="lazy" style="display:block;width:100%;max-height:180px;object-fit:contain;border-radius:12px;margin-bottom:12px;background:#101321"><small>'+esc(item.item_type)+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(item.description)+'</p><b>'+Number(item.cost_points)+' points équipe</b>'+(owned.has(item.id)?(owned.get(item.id).equipped_at?'<p>Équipé</p>':'<button class="small-action" data-team-equip="'+esc(item.id)+'" data-team-id="'+esc(teamId)+'">Équiper</button>'):'<button class="small-action" data-team-buy="'+esc(item.id)+'" data-team-id="'+esc(teamId)+'">Acheter</button>')+'</article>').join("");
     }catch(err){grid.innerHTML=empty("Boutique indisponible : "+err.message);}
   }
   async function openTeamConversation(conversationId){
