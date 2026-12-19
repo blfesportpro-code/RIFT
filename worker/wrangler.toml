@@ -12,4 +12,5 @@ migrations_dir = "migrations"
 SITE_ORIGIN = "https://blfesportpro-code.github.io"
 SITE_URL = "https://blfesportpro-code.github.io/RIFT/"
 OAUTH_REDIRECT_URI = "https://rift-api.enzo-reuziault-d60.workers.dev/auth/discord/callback"
+DISCORD_GUILD_ID = "1583635150883913870"
 
