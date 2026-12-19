@@ -279,11 +279,12 @@ async function api(request,env,url) {
   if(method==="GET"&&path==="/api/health") return json({ok:true,service:"rift-api",time:now()});
   if(method==="GET"&&path==="/api/search"){
     const q=(url.searchParams.get("q")||"").trim().replace(/[%_]/g,"").slice(0,60);if(q.length<2)return json({teams:[],matches:[],news:[]});const like="%"+q+"%";
-    const [teams,matches,news]=await Promise.all([
+    const [teams,matches,news,members]=await Promise.all([
       env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE verification_status='verified' AND name LIKE ? LIMIT 8").bind(like).all(),
       env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.status IN ('scheduled','live') AND (a.name LIKE ? OR b.name LIKE ? OR m.event_name LIKE ?) ORDER BY m.scheduled_at LIMIT 8").bind(like,like,like).all(),
-      env.DB.prepare("SELECT id,title,summary FROM news WHERE published=1 AND (title LIKE ? OR summary LIKE ?) ORDER BY published_at DESC LIMIT 5").bind(like,like).all()
-    ]);return json({teams:teams.results,matches:matches.results,news:news.results});
+      env.DB.prepare("SELECT id,title,summary FROM news WHERE published=1 AND (title LIKE ? OR summary LIKE ?) ORDER BY published_at DESC LIMIT 5").bind(like,like).all(),
+      env.DB.prepare("SELECT id,username,display_name,avatar_url FROM users WHERE is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%' AND (username LIKE ? OR display_name LIKE ?) ORDER BY COALESCE(display_name,username) LIMIT 8").bind(like,like).all()
+    ]);return json({teams:teams.results,matches:matches.results,news:news.results,members:members.results});
   }
   if(method==="GET"&&path==="/api/matches") {
     const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
@@ -309,6 +310,16 @@ async function api(request,env,url) {
     const period=url.searchParams.get("period"),since=period==="month"?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).getTime():0;
     const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 1 ELSE 0 END) AS wins,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score<r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score<r.team_a_score)) THEN 1 ELSE 0 END) AS losses,SUM(CASE WHEN r.status='official' THEN CASE WHEN m.team_a_id=t.id THEN r.team_a_score-r.team_b_score ELSE r.team_b_score-r.team_a_score END ELSE 0 END) AS diff,COALESCE((SELECT rating_after FROM team_rating_history th WHERE th.team_id=t.id ORDER BY created_at DESC LIMIT 1),1500) AS elo FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' AND (m.scheduled_at IS NULL OR m.scheduled_at>=?) GROUP BY t.id ORDER BY points DESC,played DESC").bind(since).all();
     return json({teams:rows.results,period:period==="month"?"month":"all"});
+  }
+  const publicMember=path.match(/^\/api\/members\/([^/]+)$/);
+  if(method==="GET"&&publicMember){
+    const member=await env.DB.prepare("SELECT id,username,display_name,bio,favorite_team_id,avatar_url FROM users WHERE id=? AND is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%'").bind(publicMember[1]).first();
+    if(!member)return json({error:"member_not_found"},404);
+    const [favorite,teams]=await Promise.all([
+      member.favorite_team_id?env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE id=? AND verification_status='verified'").bind(member.favorite_team_id).first():Promise.resolve(null),
+      env.DB.prepare("SELECT t.id,t.name,t.logo_url,tm.role FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.left_at IS NULL AND t.verification_status='verified' ORDER BY t.name").bind(member.id).all()
+    ]);
+    return json({member:{id:member.id,username:member.username,display_name:member.display_name,bio:member.bio,avatar_url:member.avatar_url,favorite_team:favorite,teams:teams.results}});
   }
   const user=await session(request,env);
   if(method==="GET"&&path==="/api/me") { if(!user||user.is_suspended)return json({user:null,suspended:!!user?.is_suspended}); const safeUser={id:user.id,username:user.username,display_name:user.display_name,bio:user.bio,favorite_team_id:user.favorite_team_id,avatar_url:user.avatar_url}; return json({user:safeUser,is_admin:isAdmin(user,env)}); }
