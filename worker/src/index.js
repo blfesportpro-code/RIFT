@@ -24,7 +24,8 @@ function fromHex(value) { return Uint8Array.from((value.match(/.{1,2}/g)||[]).ma
 function cookie(request,name) {
   const raw=request.headers.get("Cookie")||"";
   const part=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="));
-  return part?decodeURIComponent(part.slice(name.length+1)):null;
+  if(!part) return null;
+  try { return decodeURIComponent(part.slice(name.length+1)); } catch { return null; }
 }
 function cookieHeader(name,value,maxAge,sameSite="Lax") {
   return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=${sameSite}; Max-Age=${maxAge}`;
@@ -36,16 +37,31 @@ function cors(request,env) {
   return {"access-control-allow-origin":origin||allowed,"access-control-allow-credentials":"true","vary":"Origin"};
 }
 async function body(request,max=12000) {
-  const text=await request.text();
-  if(text.length>max) throw new Error("payload_too_large");
-  return text?JSON.parse(text):{};
+  const declared=Number(request.headers.get("Content-Length")||0);
+  if(Number.isFinite(declared)&&declared>max) throw Object.assign(new Error("payload_too_large"),{status:413});
+  if(!request.body) return {};
+  const reader=request.body.getReader(),chunks=[]; let total=0;
+  try {
+    while(true) { const item=await reader.read(); if(item.done) break; total+=item.value.byteLength;
+      if(total>max) { await reader.cancel(); throw Object.assign(new Error("payload_too_large"),{status:413}); }
+      chunks.push(item.value);
+    }
+  } finally { reader.releaseLock(); }
+  if(!total) return {};
+  const bytes=new Uint8Array(total); let offset=0;
+  for(const chunk of chunks) { bytes.set(chunk,offset); offset+=chunk.byteLength; }
+  let parsed;
+  try { parsed=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)); }
+  catch { throw Object.assign(new Error("invalid_json"),{status:400}); }
+  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)) throw Object.assign(new Error("invalid_json"),{status:400});
+  return parsed;
 }
 async function session(request,env) {
   const raw=await unsign(cookie(request,"rift_session"),env.SESSION_SECRET||"");
   if(!raw) return null;
   try {
-    const data=JSON.parse(raw);
-    if(data.exp<now()) return null;
+    const data=JSON.parse(raw),timestamp=now();
+    if(typeof data.uid!=="string"||!data.uid||!Number.isSafeInteger(data.exp)||data.exp<=timestamp||data.exp>timestamp+31*24*60*60*1000) return null;
     return await env.DB.prepare("SELECT id,discord_id,username,display_name,bio,favorite_team_id,avatar_url,is_suspended FROM users WHERE id=?").bind(data.uid).first();
   } catch { return null; }
 }
