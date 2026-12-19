@@ -33,3 +33,12 @@ INSERT OR IGNORE INTO team_shop_items(id,name,description,item_type,asset_key,co
  ('team-banner-neon','Bannière Neon','Bannière violette pour la page équipe.','banner','banner-neon',300),
  ('team-frame-cyan','Cadre Cyan','Cadre cyan pour l’identité de l’équipe.','frame','frame-cyan',150),
  ('team-theme-dark','Thème Dark','Habillage sombre pour la fiche équipe.','theme','theme-dark',200);
+
+-- One-time virtual currency award per official team win.
+CREATE TABLE IF NOT EXISTS team_point_awards (
+ team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+ match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+ points_awarded INTEGER NOT NULL CHECK(points_awarded >= 0),
+ awarded_at INTEGER NOT NULL,
+ PRIMARY KEY(team_id,match_id)
+);
