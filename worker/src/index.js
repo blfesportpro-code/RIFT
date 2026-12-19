@@ -251,7 +251,7 @@ async function discordInteraction(request,env,ctx) {
     const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 1 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:["image"]}});
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[textField("name","Nom de l'équipe"),fileField("logo_file","Logo de l'équipe"),textField("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[textField("team_id","Identifiant de l'équipe"),textField("name","Nouveau nom",1,false),fileField("logo_file","Nouveau logo (facultatif)"),textField("color","Couleur HEX (ex. #7657FF)",1,false)]);
-    if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[textField("team_id","Identifiant de l'équipe"),textField("players","Joueurs : un pseudo par ligne",2,true)]);
+    if(command==="modifier-roster") return interactionResponse(4,{content:"La gestion des rosters se fait maintenant sur le site RIFT : https://blfesportpro-code.github.io/RIFT/ — ouvre ton espace équipe pour créer et modifier plusieurs rosters.",flags:64});
     if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[textField("team_a","Identifiant de ton équipe"),textField("team_b","Identifiant de l'adversaire"),textField("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),textField("format","Format BO3, BO5 ou BO7")]);
     if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[textField("match_id","Identifiant du match"),textField("score_a","Manches de l'équipe A"),textField("score_b","Manches de l'équipe B")]);
     return interactionResponse(4,{content:"Commande RIFT inconnue.",flags:64});
@@ -488,6 +488,72 @@ async function api(request,env,url) {
     requireUser(user);
     const rows=await env.DB.prepare("SELECT t.id,t.slug,t.name,t.logo_url,t.primary_color,t.verification_status,t.team_points,tm.role,tm.joined_at FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.left_at IS NULL ORDER BY tm.joined_at").bind(user.id).all();
     return json({teams:rows.results});
+  }
+
+  const teamRosters=path.match(/^\/api\/teams\/([^/]+)\/rosters$/);
+  if(teamRosters){
+    requireUser(user);
+    const teamId=teamRosters[1];
+    const access=await env.DB.prepare("SELECT tm.role,t.name FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL").bind(teamId,user.id).first();
+    if(!access)return json({error:"team_membership_required"},403);
+    if(method==="GET"){
+      const rosters=await env.DB.prepare("SELECT tr.id,tr.name,tr.created_at,tr.updated_at,rv.id AS latest_version_id,rv.version_number FROM team_rosters tr LEFT JOIN roster_versions rv ON rv.roster_id=tr.id AND rv.version_number=(SELECT MAX(v.version_number) FROM roster_versions v WHERE v.roster_id=tr.id) WHERE tr.team_id=? ORDER BY tr.created_at,tr.name").bind(teamId).all();
+      const result=[];
+      for(const roster of rosters.results){
+        const members=roster.latest_version_id?await env.DB.prepare("SELECT player_tag FROM roster_version_members WHERE roster_version_id=? ORDER BY rowid").bind(roster.latest_version_id).all():{results:[]};
+        result.push({...roster,players:members.results.map(x=>x.player_tag).filter(Boolean)});
+      }
+      return json({team:{id:teamId,name:access.name},rosters:result});
+    }
+    if(method==="POST"){
+      if(!["owner","captain","manager"].includes(access.role))return json({error:"team_manager_required"},403);
+      const data=await body(request),name=typeof data.name==="string"?data.name.trim():"";
+      const players=Array.isArray(data.players)?[...new Set(data.players.map(x=>String(x||"").trim()).filter(Boolean).map(x=>x.slice(0,48)))]:[];
+      if(name.length<1||name.length>40)return json({error:"invalid_roster_name"},400);
+      if(!players.length||players.length>8)return json({error:"invalid_roster_players"},400);
+      if(players.some(x=>!/^[A-Za-z0-9 _.-]{1,48}$/.test(x)))return json({error:"invalid_player_tag"},400);
+      const rosterId=id(),versionId=id(),timestamp=now();
+      const latest=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS v FROM roster_versions WHERE team_id=?").bind(teamId).first();
+      const version=Number(latest?.v||0)+1;
+      const statements=[
+        env.DB.prepare("INSERT INTO team_rosters(id,team_id,name,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?)").bind(rosterId,teamId,name,user.id,timestamp,timestamp),
+        env.DB.prepare("INSERT INTO roster_versions(id,team_id,roster_id,version_number,effective_at,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?)").bind(versionId,teamId,rosterId,version,timestamp,user.id,timestamp)
+      ];
+      for(const tag of players){const playerId="tag:"+tag.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48);statements.push(env.DB.prepare("INSERT OR IGNORE INTO users(id,discord_id,username,created_at,updated_at) VALUES(?,?,?,?,?)").bind(playerId,playerId,tag,timestamp,timestamp));statements.push(env.DB.prepare("INSERT INTO roster_version_members(roster_version_id,user_id,player_tag) VALUES(?,?,?)").bind(versionId,playerId,tag));}
+      try{await env.DB.batch(statements);}catch(error){if(String(error?.message||"").includes("idx_team_rosters_name"))return json({error:"roster_name_exists"},409);throw error;}
+      await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"create_roster","team_roster",rosterId,JSON.stringify({team_id:teamId,name,players:players.length}),timestamp).run();
+      return json({ok:true,id:rosterId,version},201);
+    }
+    return json({error:"method_not_allowed"},405);
+  }
+  const rosterRoute=path.match(/^\/api\/rosters\/([^/]+)$/);
+  if(rosterRoute&&method==="PATCH"){
+    requireUser(user);
+    const data=await body(request),roster=await env.DB.prepare("SELECT tr.*,tm.role FROM team_rosters tr JOIN team_memberships tm ON tm.team_id=tr.team_id AND tm.user_id=? AND tm.left_at IS NULL WHERE tr.id=?").bind(user.id,rosterRoute[1]).first();
+    if(!roster)return json({error:"roster_not_found"},404);
+    if(!["owner","captain","manager"].includes(roster.role))return json({error:"team_manager_required"},403);
+    const name=typeof data.name==="string"?data.name.trim():"";
+    if(name.length<1||name.length>40)return json({error:"invalid_roster_name"},400);
+    try{await env.DB.prepare("UPDATE team_rosters SET name=?,updated_at=? WHERE id=?").bind(name,now(),roster.id).run();}
+    catch(error){if(String(error?.message||"").includes("idx_team_rosters_name"))return json({error:"roster_name_exists"},409);throw error;}
+    return json({ok:true});
+  }
+  const rosterVersions=path.match(/^\/api\/rosters\/([^/]+)\/versions$/);
+  if(rosterVersions&&method==="POST"){
+    requireUser(user);
+    const data=await body(request),roster=await env.DB.prepare("SELECT tr.*,tm.role FROM team_rosters tr JOIN team_memberships tm ON tm.team_id=tr.team_id AND tm.user_id=? AND tm.left_at IS NULL WHERE tr.id=?").bind(user.id,rosterVersions[1]).first();
+    if(!roster)return json({error:"roster_not_found"},404);
+    if(!["owner","captain","manager"].includes(roster.role))return json({error:"team_manager_required"},403);
+    const players=Array.isArray(data.players)?[...new Set(data.players.map(x=>String(x||"").trim()).filter(Boolean).map(x=>x.slice(0,48)))]:[];
+    if(!players.length||players.length>8)return json({error:"invalid_roster_players"},400);
+    if(players.some(x=>!/^[A-Za-z0-9 _.-]{1,48}$/.test(x)))return json({error:"invalid_player_tag"},400);
+    const timestamp=now(),versionId=id(),latest=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS v FROM roster_versions WHERE team_id=?").bind(roster.team_id).first(),version=Number(latest?.v||0)+1;
+    const statements=[env.DB.prepare("INSERT INTO roster_versions(id,team_id,roster_id,version_number,effective_at,created_by_user_id,created_at) VALUES(?,?,?,?,?,?,?)").bind(versionId,roster.team_id,roster.id,version,timestamp,user.id,timestamp)];
+    for(const tag of players){const playerId="tag:"+tag.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48);statements.push(env.DB.prepare("INSERT OR IGNORE INTO users(id,discord_id,username,created_at,updated_at) VALUES(?,?,?,?,?)").bind(playerId,playerId,tag,timestamp,timestamp));statements.push(env.DB.prepare("INSERT INTO roster_version_members(roster_version_id,user_id,player_tag) VALUES(?,?,?)").bind(versionId,playerId,tag));}
+    await env.DB.batch(statements);
+    await env.DB.prepare("UPDATE team_rosters SET updated_at=? WHERE id=?").bind(timestamp,roster.id).run();
+    await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"update_roster","team_roster",roster.id,JSON.stringify({version,players:players.length}),timestamp).run();
+    return json({ok:true,version});
   }
   const teamMembers=path.match(/^\/api\/teams\/([^/]+)\/members$/);
   if(method==="GET"&&teamMembers){
