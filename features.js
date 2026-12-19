@@ -33,7 +33,7 @@
     const favorite=$("#profileFavoriteTeam");
     favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
     favorite.value=user.favorite_team_id||"";
-    summary.innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc((user.username||"R").slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username||"Membre RIFT")+'</h2><p>Compte connecté avec Discord · '+(me.is_admin?"Administrateur RIFT":"Membre RIFT")+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
+    summary.innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc((user.username||"R").slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username||"Membre RIFT")+'</h2><p>'+esc(user.bio||"Ajoute une présentation pour que les autres membres te découvrent.")+'</p><small>Compte Discord · '+(me.is_admin?"Administrateur RIFT":"Membre RIFT")+'</small><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
     stats.innerHTML=[["STATUT","Compte connecté"],["RÔLE",me.is_admin?"Administrateur":"Membre"],["ÉQUIPE FAVORITE",favorite.selectedOptions[0]?.textContent||"Aucune"]].map(x=>'<article class="stat-card"><small>'+x[0]+'</small><strong>'+esc(x[1])+'</strong></article>').join("");
     try{
       const data=await api().request("/api/me/notifications");
