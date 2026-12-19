@@ -345,10 +345,12 @@ async function api(request,env,url) {
     if(!owner)return json({error:"team_owner_required"},403);
     const target=await env.DB.prepare("SELECT id FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamTransfer[1],targetId).first();
     if(!target)return json({error:"new_owner_must_be_team_member"},404);
-    const timestamp=now();await env.DB.batch([
-      env.DB.prepare("UPDATE team_memberships SET role='manager' WHERE team_id=? AND user_id=? AND role='owner' AND left_at IS NULL").bind(teamTransfer[1],user.id),
-      env.DB.prepare("UPDATE team_memberships SET role='owner' WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamTransfer[1],targetId)
-    ]);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"transfer_team_ownership","team",teamTransfer[1],JSON.stringify({new_owner_id:targetId}),timestamp).run();
+    const timestamp=now(),transfer=await env.DB.batch([
+      env.DB.prepare("UPDATE team_memberships SET role='manager' WHERE team_id=? AND user_id=? AND role='owner' AND left_at IS NULL AND EXISTS(SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL)").bind(teamTransfer[1],user.id,teamTransfer[1],targetId),
+      env.DB.prepare("UPDATE team_memberships SET role='owner' WHERE team_id=? AND user_id=? AND left_at IS NULL AND changes()=1").bind(teamTransfer[1],targetId)
+    ]);
+    if(!transfer[0]?.meta?.changes||!transfer[1]?.meta?.changes)return json({error:"ownership_transfer_conflict"},409);
+    await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"transfer_team_ownership","team",teamTransfer[1],JSON.stringify({new_owner_id:targetId}),timestamp).run();
     return json({ok:true,new_owner_id:targetId});
   }
   const teamRole=path.match(/^\/api\/teams\/([^/]+)\/members\/([^/]+)\/role$/);
