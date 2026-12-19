@@ -383,7 +383,8 @@ async function api(request,env,url) {
     if(!team||team.team_points<item.cost_points)return json({error:"insufficient_team_points"},409);
     const already=await env.DB.prepare("SELECT 1 FROM team_inventory WHERE team_id=? AND item_id=?").bind(teamPurchase[1],item.id).first();
     if(already)return json({error:"item_already_owned"},409);
-    await env.DB.batch([env.DB.prepare("UPDATE teams SET team_points=team_points-? WHERE id=? AND team_points>=?").bind(item.cost_points,teamPurchase[1],item.cost_points),env.DB.prepare("INSERT INTO team_inventory(team_id,item_id,purchased_at) VALUES(?,?,?)").bind(teamPurchase[1],item.id,now())]);
+    const purchase=await env.DB.batch([env.DB.prepare("UPDATE teams SET team_points=team_points-? WHERE id=? AND team_points>=? AND NOT EXISTS(SELECT 1 FROM team_inventory WHERE team_id=? AND item_id=?)").bind(item.cost_points,teamPurchase[1],item.cost_points,teamPurchase[1],item.id),env.DB.prepare("INSERT OR IGNORE INTO team_inventory(team_id,item_id,purchased_at) SELECT ?,?,? WHERE changes()=1").bind(teamPurchase[1],item.id,now())]);
+    if(!purchase[1]?.meta?.changes)return json({error:"insufficient_points_or_item_already_owned"},409);
     return json({ok:true});
   }
   const teamEquip=path.match(/^\/api\/teams\/([^/]+)\/shop\/equip$/);
