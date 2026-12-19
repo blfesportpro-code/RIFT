@@ -110,7 +110,7 @@ async function discordMessage(env,content,preferredChannel="resultats-officiels"
 async function discordFetch(path,options={}) {
   return fetch("https://discord.com/api/v10"+path,options);
 }
-async function storeTeamLogo(env, attachment) {
+async function storeTeamLogo(env, attachment, requestUrl) {
   if(!attachment) return null;
   if(!env.ASSETS) throw Object.assign(new Error("logo_storage_not_configured"),{status:503});
   const allowedTypes=new Set(["image/png","image/jpeg","image/webp"]);
@@ -132,7 +132,7 @@ async function storeTeamLogo(env, attachment) {
   const extension=type==="image/png"?"png":type==="image/jpeg"?"jpg":"webp";
   const key="team-logos/"+crypto.randomUUID()+"."+extension;
   await env.ASSETS.put(key,bytes,{httpMetadata:{contentType:type,cacheControl:"public, max-age=31536000, immutable"}});
-  return (env.SITE_URL||"https://blfesportpro-code.github.io/RIFT/").replace(/\/$/,"")+"/media/"+key;
+  return new URL("/media/"+key,requestUrl).toString();
 }
 async function authStart(request,env) {
   if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.SESSION_SECRET) return json({error:"oauth_not_configured"},503);
@@ -269,7 +269,7 @@ async function discordInteraction(request,env) {
     try {
       if(name==="rift:team:create") {
         const teamId=id(),slug=fields.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
-        const logoUrl=await storeTeamLogo(env,logoAttachment);
+        const logoUrl=await storeTeamLogo(env,logoAttachment,request.url);
         await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,primary_color,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),logoUrl,/^#[0-9a-fA-F]{6}$/.test(fields.color||"")?fields.color.toUpperCase():"#7657FF","pending",user.id,timestamp,timestamp).run();
         await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
         return interactionResponse(4,{content:"Demande d'inscription créée. Identifiant : "+teamId+". Elle attend la vérification d'un administrateur.",flags:64});
