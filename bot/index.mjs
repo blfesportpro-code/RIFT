@@ -2,17 +2,31 @@ import "dotenv/config";
 import { Client, GatewayIntentBits } from "discord.js";
 
 const token=process.env.DISCORD_BOT_TOKEN;
-const channelId=process.env.DISCORD_RESULTS_CHANNEL_ID;
 const api=(process.env.RIFT_API_URL||"").replace(/\/$/,"");
 const secret=process.env.RIFT_BOT_WEBHOOK_SECRET;
-if(!token||!channelId||!api||!secret)throw new Error("Configuration bot incomplète. Consulte bot/.env.example.");
+const guildId=process.env.DISCORD_GUILD_ID || "1583635150883913870";
+let resultsChannelId=process.env.DISCORD_RESULTS_CHANNEL_ID || null;
+if(!token||!api||!secret)throw new Error("Configuration bot incomplète. Consulte bot/.env.example.");
 
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent]});
 const pattern=/^RIFT RESULT ([a-f0-9-]{36}) (\d+)-(\d+)$/i;
 
-client.once("ready",()=>console.log("RIFT bot connecté :",client.user.tag));
+client.once("ready",async()=>{
+  try {
+    const guild=await client.guilds.fetch(guildId);
+    const channels=await guild.channels.fetch();
+    const current=resultsChannelId?channels.get(resultsChannelId):null;
+    if(!current||current.name!=="resultats-officiels") {
+      const replacement=channels.find(channel=>channel?.name==="resultats-officiels");
+      resultsChannelId=replacement?.id||null;
+    }
+    console.log("RIFT bot connecté :",client.user.tag,"· salon résultats :",resultsChannelId||"introuvable");
+  } catch(error) {
+    console.error("Impossible de retrouver le salon résultats RIFT :",error);
+  }
+});
 client.on("messageCreate",async message=>{
-  if(message.author.bot||message.channelId!==channelId)return;
+  if(message.author.bot||!resultsChannelId||message.channelId!==resultsChannelId)return;
   const match=message.content.trim().match(pattern);
   if(!match)return;
   const payload={
