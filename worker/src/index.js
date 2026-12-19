@@ -454,7 +454,10 @@ async function api(request,env,url) {
       env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,m.status,a.name AS team_a_name,b.name AS team_b_name,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE (m.team_a_id=? OR m.team_b_id=?) AND m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at DESC LIMIT 8").bind(team.id,team.id).all(),
       env.DB.prepare("SELECT i.id,i.name,i.description,i.item_type,i.asset_key,inv.equipped_at FROM team_inventory inv JOIN team_shop_items i ON i.id=inv.item_id WHERE inv.team_id=? AND inv.equipped_at IS NOT NULL ORDER BY i.item_type").bind(team.id).all()
     ]);
-    return json({team,members:members.results,roster:roster.results,matches:matches.results,cosmetics:cosmetics.results});
+    const rosterRows=await env.DB.prepare("SELECT tr.id,tr.name,rv.id AS version_id,rv.version_number FROM team_rosters tr LEFT JOIN roster_versions rv ON rv.roster_id=tr.id AND rv.version_number=(SELECT MAX(v.version_number) FROM roster_versions v WHERE v.roster_id=tr.id) WHERE tr.team_id=? ORDER BY tr.created_at,tr.name").bind(team.id).all();
+    const rosters=[];
+    for(const item of rosterRows.results){const players=item.version_id?await env.DB.prepare("SELECT player_tag FROM roster_version_members WHERE roster_version_id=? ORDER BY rowid").bind(item.version_id).all():{results:[]};rosters.push({id:item.id,name:item.name,version_number:item.version_number||0,players:players.results.map(p=>p.player_tag).filter(Boolean)});}
+    return json({team,members:members.results,roster:roster.results,rosters,matches:matches.results,cosmetics:cosmetics.results});
   }
   if(method==="GET"&&path==="/api/rankings/teams") {
     const period=url.searchParams.get("period"),since=period==="month"?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).getTime():0;
