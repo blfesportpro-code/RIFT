@@ -270,7 +270,7 @@ async function api(request,env,url) {
   }
   const teamMembers=path.match(/^\/api\/teams\/([^/]+)\/members$/);
   if(method==="GET"&&teamMembers){
-    const rows=await env.DB.prepare("SELECT u.id,u.discord_id,u.username,u.display_name,u.avatar_url,tm.role,tm.joined_at FROM team_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND tm.left_at IS NULL ORDER BY CASE tm.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,tm.joined_at").bind(teamMembers[1]).all();
+    const rows=await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.avatar_url,tm.role,tm.joined_at FROM team_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND tm.left_at IS NULL ORDER BY CASE tm.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,tm.joined_at").bind(teamMembers[1]).all();
     return json({members:rows.results});
   }
   if(method==="POST"&&teamMembers){
@@ -283,6 +283,21 @@ async function api(request,env,url) {
     if(existing)return json({error:"already_team_member"},409);
     await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamMembers[1],target.id,"player",now()).run();
     return json({ok:true},201);
+  }
+  const teamTransfer=path.match(/^\/api\/teams\/([^/]+)\/transfer-ownership$/);
+  if(method==="POST"&&teamTransfer){
+    requireUser(user);
+    const data=await body(request),targetId=String(data.user_id||"");
+    if(!targetId||targetId===user.id)return json({error:"invalid_new_owner"},400);
+    const owner=await env.DB.prepare("SELECT id FROM team_memberships WHERE team_id=? AND user_id=? AND role='owner' AND left_at IS NULL").bind(teamTransfer[1],user.id).first();
+    if(!owner)return json({error:"team_owner_required"},403);
+    const target=await env.DB.prepare("SELECT id FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamTransfer[1],targetId).first();
+    if(!target)return json({error:"new_owner_must_be_team_member"},404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE team_memberships SET role='manager' WHERE team_id=? AND user_id=? AND role='owner' AND left_at IS NULL").bind(teamTransfer[1],user.id),
+      env.DB.prepare("UPDATE team_memberships SET role='owner' WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamTransfer[1],targetId)
+    ]);
+    return json({ok:true,new_owner_id:targetId});
   }
   const teamRole=path.match(/^\/api\/teams\/([^/]+)\/members\/([^/]+)\/role$/);
   if(method==="PATCH"&&teamRole){
