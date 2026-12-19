@@ -117,7 +117,7 @@ async function discordInteraction(request,env) {
     const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
     const input=(custom_id,label,style=1,required=true,placeholder="")=>({type:1,components:[{type:4,custom_id,label,style,required,max_length:style===2?1000:100,placeholder}]});
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[input("name","Nom de l'équipe"),input("logo","URL du logo (facultatif)",1,false),input("color","Couleur HEX (ex. #7657FF)")]);
-    if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[input("team_id","Identifiant de l'équipe"),input("name","Nouveau nom"),input("logo","URL du logo (facultatif)",1,false)]);
+    if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[input("team_id","Identifiant de l'équipe"),input("name","Nouveau nom"),input("logo","URL du logo (facultatif)",1,false),input("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
     if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[input("team_a","Identifiant de ton équipe"),input("team_b","Identifiant de l'adversaire"),input("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),input("format","Format BO3, BO5 ou BO7")]);
     if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[input("match_id","Identifiant du match"),input("score_a","Manches de l'équipe A"),input("score_b","Manches de l'équipe B")]);
@@ -139,7 +139,7 @@ async function discordInteraction(request,env) {
       if(name==="rift:team:update") {
         const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
         if(!membership&&!isAdmin(user,env)) return interactionResponse(4,{content:"Tu n'as pas les droits pour modifier cette équipe.",flags:64});
-        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),updated_at=? WHERE id=?").bind(fields.name.trim(),safeHttpsUrl(fields.logo)||"",timestamp,fields.team_id).run();
+        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),primary_color=CASE WHEN ? GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' THEN upper(?) ELSE primary_color END,updated_at=? WHERE id=?").bind(fields.name.trim(),safeHttpsUrl(fields.logo)||"",fields.color||"",fields.color||"",timestamp,fields.team_id).run();
         return interactionResponse(4,{content:"Équipe mise à jour.",flags:64});
       }
       if(name==="rift:roster:update") {
