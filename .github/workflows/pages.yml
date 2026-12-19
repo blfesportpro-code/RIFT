@@ -24,19 +24,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check frontend JavaScript
+      - name: Check all JavaScript files
         run: |
-          node --check app.js
-          node --check api-client.js
-          node --check features.js
-          node --check bot/index.mjs
-      - name: Check Worker JavaScript
+          find . -type f \( -name '*.js' -o -name '*.mjs' \) -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Validate JSON and PWA manifest
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
+      - name: Test all D1 migrations locally
         working-directory: worker
-        run: |
-          node --check src/index.js
-          node --check register-commands.mjs
-      - name: Validate manifest
-        run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
+        run: npx --yes wrangler@4 d1 migrations apply rift-production --local --persist-to /tmp/rift-d1
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site
