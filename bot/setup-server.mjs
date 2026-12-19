@@ -10,14 +10,14 @@ if (!token) {
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 const roleDefinitions = [
-  { name: "👑 Direction RIFT", color: 0xf1c40f, permissions: [PermissionFlagsBits.Administrator] },
-  { name: "🛡️ Responsable", color: 0xe67e22, permissions: [] },
-  { name: "🔨 Modérateur", color: 0xe74c3c, permissions: [PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.ManageMessages] },
-  { name: "🎫 Support", color: 0x3498db, permissions: [] },
-  { name: "🏆 Responsable équipes", color: 0x9b59b6, permissions: [] },
-  { name: "🎮 Capitaine", color: 0x2ecc71, permissions: [] },
-  { name: "👥 Joueur", color: 0x95a5a6, permissions: [] },
-  { name: "🌱 Nouveau membre", color: 0x7f8c8d, permissions: [] }
+  { name: "👑 Direction RIFT", color: 0xf1c40f },
+  { name: "🛡️ Responsable", color: 0xe67e22 },
+  { name: "🔨 Modérateur", color: 0xe74c3c },
+  { name: "🎫 Support", color: 0x3498db },
+  { name: "🏆 Responsable équipes", color: 0x9b59b6 },
+  { name: "🎮 Capitaine", color: 0x2ecc71 },
+  { name: "👥 Joueur", color: 0x95a5a6 },
+  { name: "🌱 Nouveau membre", color: 0x7f8c8d }
 ];
 
 const structure = [
@@ -33,20 +33,21 @@ const structure = [
 async function ensureRole(guild, definition) {
   let role = guild.roles.cache.find(item => item.name === definition.name);
   if (!role) {
+    // Create roles without elevated permissions. Server owners can grant staff permissions manually.
     role = await guild.roles.create({
       name: definition.name,
       color: definition.color,
-      permissions: definition.permissions,
+      permissions: [],
       reason: "Mise en place des rôles RIFT"
     });
     console.log("Rôle créé :", definition.name);
   } else {
+    // Preserve permissions already configured by the server owner.
     await role.edit({
       color: definition.color,
-      permissions: definition.permissions,
-      reason: "Mise à jour des permissions RIFT"
+      reason: "Mise à jour de la couleur du rôle RIFT"
     });
-    console.log("Rôle actualisé :", definition.name);
+    console.log("Rôle conservé :", definition.name);
   }
   return role;
 }
@@ -102,7 +103,7 @@ client.once("ready", async () => {
     }
 
     console.log("Configuration RIFT appliquée. Aucun salon, rôle ou membre existant n'a été supprimé.");
-    console.log("À faire manuellement : attribuer les rôles staff aux personnes autorisées et vérifier que le rôle du bot est au-dessus des rôles qu'il gère.");
+    console.log("Les permissions des rôles existants ont été préservées. Attribuer manuellement les permissions staff aux rôles autorisés.");
   } catch (error) {
     console.error("Échec de la configuration RIFT :", error);
     process.exitCode = 1;
