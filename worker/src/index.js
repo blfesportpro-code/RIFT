@@ -233,6 +233,18 @@ async function discordInteraction(request,env) {
 }
 async function api(request,env,url) {
   const method=request.method,path=url.pathname;
+  // RIFT community edition: prediction and prediction-funded reward routes are disabled.
+  if(
+    path==="/api/rankings/predictors" ||
+    path==="/api/shop" ||
+    path==="/api/me/predictions" ||
+    path==="/api/me/progression" ||
+    path==="/api/me/shop/purchase" ||
+    path==="/api/me/shop/equip" ||
+    /^\/api\/me\/challenges\/[^/]+\/claim$/.test(path) ||
+    /^\/api\/matches\/[^/]+\/prediction$/.test(path) ||
+    /^\/api\/users\/[^/]+\/public-profile$/.test(path)
+  ) return json({error:"feature_disabled",message:"Cette fonctionnalité n'est pas disponible dans RIFT Communauté."},410);
   if(method==="POST"&&path==="/api/auth/exchange"){
     const data=await body(request,2048),handoff=typeof data.code==="string"?data.code:"";
     if(!/^[0-9a-f-]{72}$/.test(handoff))return json({error:"invalid_or_expired_login_code"},401);
@@ -270,7 +282,7 @@ async function api(request,env,url) {
     ]);return json({teams:teams.results,matches:matches.results,news:news.results});
   }
   if(method==="GET"&&path==="/api/matches") {
-    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id) AS prediction_count,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_a_id) AS team_a_picks,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_b_id) AS team_b_picks FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status,FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
     return json({matches:rows.results});
   }
   if(method==="GET"&&path==="/api/teams") {
@@ -302,7 +314,7 @@ async function api(request,env,url) {
   const publicProfile=path.match(/^\/api\/users\/([^/]+)\/public-profile$/);
   if(method==="GET"&&publicProfile){const profile=await env.DB.prepare("SELECT id,username,display_name,avatar_url FROM users WHERE id=? AND is_suspended=0").bind(publicProfile[1]).first();if(!profile)return json({error:"profile_not_found"},404);const progress=await env.DB.prepare("SELECT level,prediction_points FROM user_progress WHERE user_id=?").bind(profile.id).first();const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(profile.id).first();return json({profile,progress,stats});}
   const user=await session(request,env);
-  if(method==="GET"&&path==="/api/me") { if(!user||user.is_suspended)return json({user:null,suspended:!!user?.is_suspended}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(user.id).first(); const safeUser={id:user.id,username:user.username,display_name:user.display_name,bio:user.bio,favorite_team_id:user.favorite_team_id,avatar_url:user.avatar_url}; return json({user:safeUser,progress,stats,is_admin:isAdmin(user,env)}); }
+  if(method==="GET"&&path==="/api/me") { if(!user||user.is_suspended)return json({user:null,suspended:!!user?.is_suspended}); const safeUser={id:user.id,username:user.username,display_name:user.display_name,bio:user.bio,favorite_team_id:user.favorite_team_id,avatar_url:user.avatar_url}; return json({user:safeUser,is_admin:isAdmin(user,env)}); }
   if(method==="POST"&&path==="/api/auth/logout") return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"});
   if(method==="DELETE"&&path==="/api/me"){requireUser(user);const timestamp=now();await env.DB.batch([env.DB.prepare("DELETE FROM predictions WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM friendships WHERE requester_id=? OR addressee_id=?").bind(user.id,user.id),env.DB.prepare("DELETE FROM duels WHERE challenger_id=? OR opponent_id=?").bind(user.id,user.id),env.DB.prepare("DELETE FROM comments WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM notifications WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_badges WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_inventory WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_challenges WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_progress WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM admin_roles WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM roster_version_members WHERE user_id=?").bind(user.id),env.DB.prepare("UPDATE team_memberships SET left_at=? WHERE user_id=? AND left_at IS NULL").bind(timestamp,user.id),env.DB.prepare("UPDATE match_results SET submitted_by_user_id=NULL WHERE submitted_by_user_id=?").bind(user.id),env.DB.prepare("UPDATE match_results SET verified_by_user_id=NULL WHERE verified_by_user_id=?").bind(user.id),env.DB.prepare("UPDATE audit_log SET actor_user_id=NULL WHERE actor_user_id=?").bind(user.id),env.DB.prepare("UPDATE users SET discord_id='deleted:'||id,username='Compte supprimé',display_name=NULL,bio=NULL,avatar_url=NULL,favorite_team_id=NULL,is_suspended=1,updated_at=? WHERE id=?").bind(timestamp,user.id)]);return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=0"});}
   if(method==="PATCH"&&path==="/api/me/profile"){requireUser(user);const data=await body(request);const display=typeof data.display_name==="string"?data.display_name.trim().slice(0,32):"";const bio=typeof data.bio==="string"?data.bio.trim().slice(0,160):"";let favorite=null;if(data.favorite_team_id){favorite=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(data.favorite_team_id).first();if(!favorite)return json({error:"favorite_team_not_found"},400);}await env.DB.prepare("UPDATE users SET display_name=?,bio=?,favorite_team_id=?,updated_at=? WHERE id=?").bind(display||null,bio||null,favorite?.id||null,now(),user.id).run();return json({ok:true});}
@@ -525,10 +537,6 @@ async function api(request,env,url) {
       if(!res)return json({error:"result_not_found"},404);
       const timestamp=now();
       const winner=res.team_a_score>res.team_b_score?res.team_a_id:res.team_b_id;
-      const picks=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=?").bind(res.match_id).all();
-      const correct=picks.results.filter(p=>p.predicted_team_id===winner);
-      const difficulty=picks.results.length?1-correct.length/picks.results.length:0;
-      const points=Math.round(10+20*difficulty);
       const ratingA=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_a_id).first();
       const ratingB=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
       const aWon=res.team_a_score>res.team_b_score,expectedA=1/(1+Math.pow(10,(ratingB.rating-ratingA.rating)/400));
@@ -545,21 +553,9 @@ async function api(request,env,url) {
         env.DB.prepare("INSERT OR IGNORE INTO team_point_awards(team_id,match_id,points_awarded,awarded_at) VALUES(?,?,10,?)").bind(winner,res.match_id,timestamp),
         env.DB.prepare("UPDATE teams SET team_points=team_points+10 WHERE id=? AND changes()=1").bind(winner)
       ]);
-      for(const pick of correct){
-        const inserted=await env.DB.batch([
-          env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp),
-          env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST((xp+100)/100 AS INTEGER)),updated_at=? WHERE user_id=? AND changes()=1").bind(points,timestamp,pick.user_id)
-        ]);
-        if(inserted[0]?.meta?.changes){
-          await env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp).run();
-          const streak=await env.DB.prepare("SELECT COUNT(*) AS n FROM (SELECT CASE WHEN pa.id IS NOT NULL THEN 1 ELSE 0 END AS correct FROM predictions p LEFT JOIN prediction_awards pa ON pa.prediction_id=p.id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 5) WHERE correct=1").bind(pick.user_id).first();if(streak.n===5)await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(pick.user_id,"perfect-five",timestamp).run();
-          const weeklyCorrect=await env.DB.prepare("SELECT id,starts_at FROM challenges WHERE active=1 AND challenge_type='correct_predictions' AND starts_at<=? AND ends_at>?").bind(timestamp,timestamp).all();
-          for(const challenge of weeklyCorrect.results){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM prediction_awards WHERE user_id=? AND awarded_at>=?").bind(pick.user_id,challenge.starts_at).first();await env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(pick.user_id,challenge.id,count.n).run();}
-        }
-      }
       await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
-      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et points de pronostics mis à jour.");
-      return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty,elo:{team_a:nextA,team_b:nextB}});
+      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et ELO mis à jour.");
+      return json({ok:true,elo:{team_a:nextA,team_b:nextB}});
     }
     const suspend=path.match(/^\/api\/admin\/users\/([^/]+)\/suspend$/);
     if(method==="POST"&&suspend){const data=await body(request);if(typeof data.suspended!=="boolean")return json({error:"invalid_suspension_status"},400);if(suspend[1]===user.id&&data.suspended)return json({error:"cannot_suspend_self"},409);const value=data.suspended?1:0,timestamp=now(),updated=await env.DB.prepare("UPDATE users SET is_suspended=?,updated_at=? WHERE id=? AND is_suspended<>?").bind(value,timestamp,suspend[1],value).run();if(!updated.meta.changes)return json({error:"user_not_found_or_status_unchanged"},404);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,value?"suspend_user":"unsuspend_user","user",suspend[1],timestamp).run();return json({ok:true,suspended:!!value});}
@@ -574,14 +570,7 @@ async function api(request,env,url) {
   return json({error:"not_found"},404);
 }
 export default {
- async scheduled(controller,env,ctx){
-  const date=new Date(controller.scheduledTime||now()),day=(date.getUTCDay()+6)%7;
-  const start=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-day*86400000,end=start+7*86400000;
-  await env.DB.batch([
-    env.DB.prepare("INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind("weekly-5-picks-"+start,"Pronostiqueur actif","Réalise cinq pronostics cette semaine.","predictions",5,100,20,start,end),
-    env.DB.prepare("INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind("weekly-3-correct-"+start,"Dans le mille","Réussis trois pronostics cette semaine.","correct_predictions",3,150,30,start,end)
-  ]);
- },
+ async scheduled(){ /* No prediction challenges in the community edition. */ },
  async fetch(request,env) {
   const url=new URL(request.url),origin=cors(request,env)||{};
   if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
