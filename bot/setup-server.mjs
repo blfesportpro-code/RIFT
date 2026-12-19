@@ -128,9 +128,7 @@ client.once("ready", async () => {
         const key = group.kind === "community" ? "community" : group.kind === "teams" ? "teams" : "competition";
         overwrites.push({id:roleMap.get(interestRole[key]).id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
       }
-      if (group.kind === "staff" || group.kind !== "gate") {
-        for (const name of staffNames) overwrites.push({id:roleMap.get(name).id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
-      }
+      for (const name of staffNames) overwrites.push({id:roleMap.get(name).id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
       const category = await guild.channels.create({name:group.name,type:ChannelType.GuildCategory,permissionOverwrites:overwrites,reason:"Nouvelle organisation RIFT"});
       categoryMap.set(group.name,category);
       for (const channelName of group.channels) {
