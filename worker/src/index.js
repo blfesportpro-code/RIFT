@@ -244,7 +244,7 @@ async function discordInteraction(request,env) {
     }
     const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
     const textField=(custom_id,label,style=1,required=true,placeholder="")=>({type:18,label,component:{type:4,custom_id,style,required,max_length:style===2?1000:100,placeholder}});
-    const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 5 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:["image/png","image/jpeg","image/webp"]}});
+    const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 5 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:[".png",".jpg",".jpeg",".webp"]}});
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[textField("name","Nom de l'équipe"),fileField("logo_file","Logo de l'équipe"),textField("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[textField("team_id","Identifiant de l'équipe"),textField("name","Nouveau nom",1,false),fileField("logo_file","Nouveau logo (facultatif)"),textField("color","Couleur HEX (ex. #7657FF)",1,false)]);
     if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
