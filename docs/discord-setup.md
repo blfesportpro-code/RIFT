@@ -14,6 +14,7 @@
 - `#resultats-matchs` : commande `/resultat-match` et messages au format documenté.
 
 ### Catégorie : RIFT — COMMUNAUTÉ
+- `#général` : discussions entre membres.
 - `#journal-automatisation` : suivi technique et annonces du bot.
 - `#signalements` : aide et signalements.
 
@@ -25,6 +26,18 @@
 - `Membre` : accès communautaire standard.
 
 Les permissions du site sont vérifiées côté Worker. Un rôle Discord ne doit pas être considéré comme suffisant à lui seul : l'identité Discord doit être liée à un compte RIFT et l'appartenance à l'équipe est vérifiée en base.
+
+## Création automatique de la structure
+
+Le script `bot/setup-server.mjs` crée les trois catégories, les salons listés ci-dessus et les quatre rôles. Il est conçu pour être relancé sans dupliquer les éléments déjà présents. Il ne supprime et ne modifie aucun salon ou rôle existant.
+
+Depuis le dossier `bot` :
+
+1. Installer les dépendances avec `npm install`.
+2. Créer un fichier local `.env` contenant `DISCORD_BOT_TOKEN=...` et `DISCORD_GUILD_ID=...`.
+3. Lancer `npm run setup-server`.
+
+Le bot doit avoir les permissions **Gérer les salons** et **Gérer les rôles** sur le serveur. N'active pas la permission Administrateur. Ne partage jamais le token du bot dans un message ou une capture d'écran. Le fichier `.env` ne doit pas être envoyé sur GitHub.
 
 ## Commandes prises en charge
 
