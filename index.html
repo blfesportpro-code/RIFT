@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10131d">
-  <meta name="description" content="Plateforme communautaire de pronostics Rocket League.">
-  <title>RIFT — Rocket League predictions</title>
+  <meta name="description" content="Plateforme communautaire Rocket League : équipes, matchs, résultats et actualités.">
+  <title>RIFT — Rocket League Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -23,7 +23,7 @@
       <div class="side-label">MENU PRINCIPAL</div>
       <nav class="nav">
         <button class="nav-link active" data-page="home"><span>⌂</span> Vue d'ensemble</button>
-        <button class="nav-link" data-page="matches"><span>⚔</span> Matchs & pronostics</button>
+        <button class="nav-link" data-page="matches"><span>⚔</span> Matchs & résultats</button>
         <button class="nav-link" data-page="teams"><span>⬡</span> Équipes</button>
         <button class="nav-link" data-page="rankings"><span>▤</span> Classements</button>
         <button class="nav-link" data-page="news"><span>▧</span> Actualités</button>
@@ -33,8 +33,7 @@
       <div class="side-label side-label-spaced">PERSONNEL</div>
       <nav class="nav">
         <button class="nav-link" data-page="profile"><span>◉</span> Mon profil</button>
-        <button class="nav-link" data-page="rewards"><span>✧</span> Récompenses</button>
-        <button class="nav-link" data-page="admin" id="adminNav" hidden><span>⚙</span> Administration</button>
+          <button class="nav-link" data-page="admin" id="adminNav" hidden><span>⚙</span> Administration</button>
       </nav>
       <div class="sidebar-bottom">
         <a class="discord-card" href="#" id="discordCommunity">
@@ -61,13 +60,13 @@
         <div class="hero">
           <div class="hero-copy">
             <div class="eyebrow"><span class="pulse"></span> LA COMMUNAUTÉ ROCKET LEAGUE</div>
-            <h1>LE JEU SE JOUE.<br><em>LES PRONOSTICS</em><br>SE GAGNENT.</h1>
-            <p>Pronostique les prochaines rencontres, suis les meilleures équipes et grimpe dans le classement.</p>
-            <div class="hero-actions"><button class="primary-btn" data-go="matches">Faire un pronostic <span>→</span></button><button class="ghost-btn" data-go="rankings">Voir les classements</button></div>
+            <h1>LA COMMUNAUTÉ<br><em>ROCKET LEAGUE</em><br>SE RETROUVE ICI.</h1>
+            <p>Suis les rencontres, découvre les équipes et retrouve toute la scène compétitive au même endroit.</p>
+            <div class="hero-actions"><button class="primary-btn" data-go="matches">Voir les matchs <span>→</span></button><button class="ghost-btn" data-go="rankings">Voir les classements</button></div>
           </div>
           <div class="hero-art">
             <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-            <div class="hero-ball">RL</div><div class="hero-tag tag-top">RIFT <b>HUB</b></div><div class="hero-tag tag-bottom">COMPETE <b>·</b> PREDICT <b>·</b> WIN</div>
+            <div class="hero-ball">RL</div><div class="hero-tag tag-top">RIFT <b>HUB</b></div><div class="hero-tag tag-bottom">COMPETE <b>·</b> CONNECT <b>·</b> PLAY</div>
             <div class="hero-stat"><small>ROCKET LEAGUE</small><b>COMMUNITY</b></div>
           </div>
         </div>
@@ -76,8 +75,8 @@
         <div class="stat-grid">
           <article class="stat-card"><div class="stat-icon purple">⚔</div><small>MATCHS À VENIR</small><strong>—</strong><span class="muted">Rencontres programmées</span></article>
           <article class="stat-card"><div class="stat-icon cyan">⬡</div><small>ÉQUIPES VÉRIFIÉES</small><strong>—</strong><span class="muted">Équipes inscrites sur RIFT</span></article>
-          <article class="stat-card"><div class="stat-icon orange">◎</div><small>PRONOSTICS ENREGISTRÉS</small><strong>—</strong><span class="muted">Pronostics de la communauté</span></article>
-          <article class="stat-card"><div class="stat-icon green">↗</div><small>TON TAUX DE RÉUSSITE</small><strong>—</strong><span class="muted">Connecte-toi pour commencer</span></article>
+          <article class="stat-card"><div class="stat-icon orange">◎</div><small>RÉSULTATS OFFICIELS</small><strong>—</strong><span class="muted">Résultats validés par RIFT</span></article>
+          <article class="stat-card"><div class="stat-icon green">↗</div><small>ÉQUIPES ACTIVES</small><strong>—</strong><span class="muted">Connecte-toi pour commencer</span></article>
         </div>
 
         <div class="content-grid">
@@ -92,13 +91,13 @@
         </div>
         <div class="bottom-grid">
           <section class="panel mini-panel"><div class="panel-head"><div><div class="eyebrow">SUIVIS DE PRÈS</div><h3>ÉQUIPES À DÉCOUVRIR</h3></div><button class="text-btn" data-go="teams">Explorer →</button></div><div class="featured-teams" id="featuredTeams"></div></section>
-          <section class="promo-panel"><div class="promo-symbol">✦</div><div><div class="eyebrow">PROGRESSION</div><h3>TON PROFIL.<br>TON ASCENSION.</h3><p>Défis, badges et récompenses virtuelles pour faire progresser ton profil.</p></div><span class="promo-number">01</span></section>
+          <section class="promo-panel"><div class="promo-symbol">✦</div><div><div class="eyebrow">PROGRESSION</div><h3>TON PROFIL.<br>TON ASCENSION.</h3><p>Personnalise ton profil, rejoins une équipe et échange avec la communauté.</p></div><span class="promo-number">01</span></section>
         </div>
       </section>
 
       <section class="page" id="page-matches">
-        <div class="page-title"><div><div class="eyebrow">PRÉDIS. COMPARE. PROGRESSE.</div><h1>MATCHS & PRONOSTICS</h1><p>Choisis ton vainqueur avant le coup d'envoi.</p></div><span class="status-pill"><i></i> MATCHS À VENIR</span></div>
-        <div class="filter-row"><div class="tabs"><button class="tab active" data-filter="all">Tous</button><button class="tab" data-filter="open">Pronostics ouverts</button><button class="tab" data-filter="live">En direct</button><button class="tab" data-filter="done">Terminés</button></div><select id="matchSort"><option value="date">Date : plus proche</option><option value="popular">Les plus populaires</option></select></div>
+        <div class="page-title"><div><div class="eyebrow">SUIVIS. JOUÉS. VALIDÉS.</div><h1>MATCHS & RÉSULTATS</h1><p>Consulte les rencontres programmées et les résultats officiels.</p></div><span class="status-pill"><i></i> MATCHS À VENIR</span></div>
+        <div class="filter-row"><div class="tabs"><button class="tab active" data-filter="all">Tous</button><button class="tab" data-filter="open">À venir</button><button class="tab" data-filter="live">En direct</button><button class="tab" data-filter="done">Terminés</button></div><select id="matchSort"><option value="date">Date : plus proche</option></select></div>
         <div id="allMatches" class="matches-grid"></div>
       </section>
 
@@ -128,23 +127,13 @@
         <div class="stat-grid" id="profileStats"></div>
         <section class="panel"><div class="panel-head"><h3>MES ÉQUIPES</h3></div><div id="myTeams" class="feature-list"></div></section>
         <section class="panel"><div class="panel-head"><h3>PERSONNALISER MON PROFIL</h3></div><form id="profileEdit" class="stack-form"><input id="profileDisplayName" maxlength="32" placeholder="Pseudo affiché"><textarea id="profileBio" maxlength="160" placeholder="Ta présentation (160 caractères maximum)"></textarea><select id="profileFavoriteTeam"><option value="">Aucune équipe favorite</option></select><button class="primary-btn">Enregistrer mon profil</button></form></section>
-        <div class="content-grid"><section class="panel"><div class="panel-head"><h3>HISTORIQUE DES PRONOSTICS</h3></div><div id="predictionHistory" class="feature-list"></div></section><section class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3></div><div id="notificationList" class="feature-list"></div></section></div>
-      </section>
-
-      <section class="page" id="page-rewards">
-        <div class="page-title"><div><div class="eyebrow">PROGRESSION</div><h1>RÉCOMPENSES</h1><p>Progresse grâce à tes pronostics et débloque des éléments virtuels.</p></div></div>
-        <section class="panel"><div class="panel-head"><h3>TA PROGRESSION</h3><span id="levelLabel">NIVEAU 1 / 100</span></div><div class="progress-track"><span id="xpProgress"></span></div><p id="xpLabel" class="muted">Connecte-toi pour suivre ton expérience.</p></section>
-        <div class="section-heading"><h2>DÉFIS HEBDOMADAIRES</h2></div><div id="challengeList" class="feature-grid"></div>
-        <div class="section-heading"><h2>BADGES DÉBLOQUÉS</h2></div><div id="badgeList" class="feature-grid"></div>
-        <div class="section-heading"><h2>BOUTIQUE VIRTUELLE</h2></div><div id="shopGrid" class="feature-grid"></div>
-        <div class="section-heading"><h2>HALL OF FAME DES PRONOSTIQUEURS</h2><select id="predictorPeriod" aria-label="Période du Hall of Fame"><option value="all">Depuis le début</option><option value="month">Ce mois-ci</option></select></div><div id="hallOfFame" class="feature-list"></div>
+        <section class="panel"><div class="panel-head"><h3>NOTIFICATIONS</h3></div><div id="notificationList" class="feature-list"></div></section>
       </section>
 
       <section class="page" id="page-community">
-        <div class="page-title"><div><div class="eyebrow">ENSEMBLE SUR RIFT</div><h1>COMMUNAUTÉ</h1><p>Retrouve tes amis, partage tes pronostics et lance des défis.</p></div></div>
+        <div class="page-title"><div><div class="eyebrow">ENSEMBLE SUR RIFT</div><h1>COMMUNAUTÉ</h1><p>Retrouve tes amis, échange autour des matchs et lance des défis.</p></div></div>
         <div class="content-grid"><section class="panel"><div class="panel-head"><h3>AJOUTER UN AMI</h3></div><form id="friendForm" class="inline-form"><input id="friendDiscordId" placeholder="Identifiant Discord" required><button class="primary-btn">Envoyer</button></form><div id="friendList" class="feature-list"></div></section>
         <section class="panel"><div class="panel-head"><h3>COMMENTAIRES DE MATCH</h3></div><label class="muted" for="communityMatch">Rencontre</label><select id="communityMatch"></select><form id="commentForm" class="stack-form"><textarea id="communityComment" maxlength="1000" placeholder="Écris un commentaire respectueux..." required></textarea><button class="primary-btn">Publier</button></form><div id="communityComments" class="feature-list"></div></section></div>
-        <section class="panel"><div class="panel-head"><h3>COMPARER UN PROFIL</h3></div><form id="compareForm" class="inline-form"><input id="compareUserId" placeholder="ID utilisateur RIFT de ton ami" required><button class="small-action">Comparer</button></form><div id="compareResult" class="feature-list"></div></section>
         <section class="panel"><div class="panel-head"><h3>DUELS ENTRE AMIS</h3></div><form id="duelForm" class="inline-form"><input id="duelOpponent" placeholder="ID utilisateur RIFT de ton ami" required><button class="primary-btn">Défier</button></form><div id="duelList" class="feature-list"></div></section>
       </section>
       <section class="page" id="page-team-messages">
