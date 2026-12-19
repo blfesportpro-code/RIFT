@@ -183,7 +183,7 @@ async function verifyDiscord(request,env,raw) {
   } catch { return false; }
 }
 function interactionResponse(type,data={}) { return json({type,data}); }
-async function discordInteraction(request,env) {
+async function discordInteraction(request,env,ctx) {
   const raw=await boundedText(request,65536);
   if(!await verifyDiscord(request,env,raw)) return new Response("invalid request signature",{status:401});
   let interaction;
@@ -257,6 +257,47 @@ async function discordInteraction(request,env) {
     return interactionResponse(4,{content:"Commande RIFT inconnue.",flags:64});
   }
   if(interaction.type===5) {
+    if(interaction.data?.custom_id==="rift:roster:update") {
+      const modalComponents=interaction.data.components.flatMap(item=>item.component?[item.component]:(item.components||[]));
+      const fields=Object.fromEntries(modalComponents.filter(component=>component.custom_id&&component.value!==undefined).map(component=>[component.custom_id,component.value]));
+      const discordId=interaction.member?.user?.id||interaction.user?.id;
+      const appId=interaction.application_id||env.DISCORD_CLIENT_ID;
+      const finish=async content=>{
+        if(!appId||!interaction.token)return;
+        await fetch("https://discord.com/api/v10/webhooks/"+appId+"/"+interaction.token+"/messages/@original",{
+          method:"PATCH",
+          headers:{"content-type":"application/json"},
+          body:JSON.stringify({content,allowed_mentions:{parse:[]}})
+        });
+      };
+      const work=async()=>{
+        try {
+          const user=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
+          if(!user||user.is_suspended)return finish("Connecte d'abord ton compte Discord sur le site RIFT.");
+          const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
+          if(!membership&&!isAdmin(user,env))return finish("Tu n'as pas les droits pour modifier ce roster.");
+          const players=(fields.players||"").split("\\n").map(value=>value.trim()).filter(Boolean).slice(0,8);
+          if(!fields.team_id||!players.length)return finish("Ajoute au moins un joueur et vérifie l'identifiant de l'équipe.");
+          const latest=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS v FROM roster_versions WHERE team_id=?").bind(fields.team_id).first();
+          const version=Number(latest?.v||0)+1,rosterId=id(),timestamp=now();
+          await env.DB.prepare("INSERT INTO roster_versions(id,team_id,version_number,effective_at,created_by_user_id,created_at) VALUES(?,?,?,?,?,?)").bind(rosterId,fields.team_id,version,timestamp,user.id,timestamp).run();
+          const statements=[];
+          for(const tag of players) {
+            const playerId="tag:"+tag.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48);
+            statements.push(env.DB.prepare("INSERT OR IGNORE INTO users(id,discord_id,username,created_at,updated_at) VALUES(?,?,?,?,?)").bind(playerId,playerId,tag,timestamp,timestamp));
+            statements.push(env.DB.prepare("INSERT INTO roster_version_members(roster_version_id,user_id,player_tag) VALUES(?,?,?)").bind(rosterId,playerId,tag));
+          }
+          if(statements.length)await env.DB.batch(statements);
+          return finish("✅ Roster version "+version+" enregistré avec "+players.length+" joueur(s).");
+        } catch(error) {
+          console.error("RIFT roster update failed:",error?.message||error);
+          return finish("Erreur lors de l'enregistrement du roster. Le staff doit consulter les journaux du Worker.");
+        }
+      };
+      if(ctx?.waitUntil)ctx.waitUntil(work());
+      else work();
+      return interactionResponse(5,{flags:64});
+    }
     const modalComponents=interaction.data.components.flatMap(item=>item.component?[item.component]:(item.components||[]));
     const fields=Object.fromEntries(modalComponents.filter(c=>c.custom_id&&c.value!==undefined).map(c=>[c.custom_id,c.value]));
     const logoAttachmentId=modalComponents.find(c=>c.custom_id==="logo_file")?.values?.[0]||null;
@@ -641,14 +682,14 @@ async function api(request,env,url) {
 }
 export default {
  async scheduled(){ /* No prediction challenges in the community edition. */ },
- async fetch(request,env) {
+ async fetch(request,env,ctx) {
   const url=new URL(request.url),origin=cors(request,env)||{};
   if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...origin,"access-control-allow-methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","access-control-allow-headers":"Content-Type, Authorization","access-control-max-age":"86400"}});
   try {
    if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
    if(url.pathname==="/auth/discord/callback"&&request.method==="GET")return authCallback(request,env);
-   if(url.pathname==="/discord/interactions"&&request.method==="POST")return discordInteraction(request,env);
+   if(url.pathname==="/discord/interactions"&&request.method==="POST")return discordInteraction(request,env,ctx);
    const logoMedia=url.pathname.match(/^\/media\/team-logos\/([a-f0-9-]+)$/);
    if(request.method==="GET"&&logoMedia) {
      const logo=await env.DB.prepare("SELECT data_base64,content_type FROM team_logos WHERE id=?").bind(logoMedia[1]).first();
