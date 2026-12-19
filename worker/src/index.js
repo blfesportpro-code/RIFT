@@ -180,7 +180,6 @@ async function discordInteraction(request,env) {
     const roles=await rolesResponse.json();
     const roleByName=name=>roles.find(role=>role.name===name);
     const memberRole=roleByName("Membre");
-    const newcomerRole=roleByName("Nouveau membre");
     const interestNames={
       teams:"Intérêt • Équipes",
       competition:"Intérêt • Compétition",
@@ -191,7 +190,6 @@ async function discordInteraction(request,env) {
       if(!memberRole) return interactionResponse(4,{content:"Le rôle Membre est introuvable. Préviens le staff.",flags:64});
       const add=await discordFetch("/guilds/"+guildId+"/members/"+discordId+"/roles/"+memberRole.id,{method:"PUT",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
       if(!add.ok) return interactionResponse(4,{content:"Je n'ai pas pu attribuer le rôle Membre. Le staff doit vérifier les permissions du bot.",flags:64});
-      if(newcomerRole) await discordFetch("/guilds/"+guildId+"/members/"+discordId+"/roles/"+newcomerRole.id,{method:"DELETE",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
       return interactionResponse(4,{content:"✅ Règlement accepté ! Tes salons sont maintenant accessibles. Choisis tes centres d'intérêt dans #choisir-mes-interets.",flags:64});
     }
     if(customId==="rift:interests") {
