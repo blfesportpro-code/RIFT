@@ -3,9 +3,11 @@
   const base=String(config.apiBase||"").replace(/\/$/,"");
   const ready=!!base&&!base.includes("YOUR_WORKER_DOMAIN");
   let currentUser=null;
+  const AUTH_KEY="rift_session_token";
+  function authToken(){try{return sessionStorage.getItem(AUTH_KEY)||""}catch{return ""}}
   async function request(path,options={}) {
     if(!ready) throw new Error("api_not_configured");
-    const response=await fetch(base+path,{...options,credentials:"include",headers:{"content-type":"application/json",...(options.headers||{})}});
+    const response=await fetch(base+path,{...options,credentials:"include",headers:{"content-type":"application/json",...(authToken()?{authorization:"Bearer "+authToken()}:{}),...(options.headers||{})}});
     const data=await response.json().catch(()=>({}));
     if(!response.ok){const error=new Error(data.error||"api_error");error.status=response.status;throw error;}
     return data;
@@ -13,6 +15,14 @@
   function initials(name){return String(name||"TEAM").replace(/[^a-zA-Z0-9]/g,"").slice(0,4).toUpperCase()||"TEAM";}
   async function sync(){
     if(!ready)return {connected:false};
+    const hash=new URLSearchParams(location.hash.slice(1));
+    const handoff=hash.get("rift_code");
+    if(handoff){
+      history.replaceState(null,"",location.pathname+location.search);
+      const exchanged=await request("/api/auth/exchange",{method:"POST",body:JSON.stringify({code:handoff})});
+      if(!exchanged.token)throw new Error("login_exchange_failed");
+      try{sessionStorage.setItem(AUTH_KEY,exchanged.token)}catch{throw new Error("session_storage_unavailable")}
+    }
     const [matchData,teamData,rankingData,meData]=await Promise.all([
       request("/api/matches"),request("/api/teams"),request("/api/rankings/teams"),request("/api/me")
     ]);
@@ -50,6 +60,6 @@
     return request("/api/matches/"+encodeURIComponent(matchId)+"/prediction",{method:"PUT",body:JSON.stringify({team_id:teamId})});
   }
   function login(){if(ready)location.href=base+"/auth/discord";}
-  async function logout(){if(ready){await request("/api/auth/logout",{method:"POST",body:"{}"});currentUser=null;location.reload();}}
+  async function logout(){if(ready){try{await request("/api/auth/logout",{method:"POST",body:"{}"});}finally{try{sessionStorage.removeItem(AUTH_KEY)}catch{}currentUser=null;location.reload();}}}
   window.RIFT_API={ready,sync,savePrediction,login,logout,get user(){return currentUser;},request};
 })();
