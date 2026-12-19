@@ -251,9 +251,9 @@ async function discordInteraction(request,env,ctx) {
     const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 1 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:["image"]}});
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[textField("name","Nom de l'équipe"),fileField("logo_file","Logo de l'équipe"),textField("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[textField("team_id","Identifiant de l'équipe"),textField("name","Nouveau nom",1,false),fileField("logo_file","Nouveau logo (facultatif)"),textField("color","Couleur HEX (ex. #7657FF)",1,false)]);
-    if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
-    if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[input("team_a","Identifiant de ton équipe"),input("team_b","Identifiant de l'adversaire"),input("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),input("format","Format BO3, BO5 ou BO7")]);
-    if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[input("match_id","Identifiant du match"),input("score_a","Manches de l'équipe A"),input("score_b","Manches de l'équipe B")]);
+    if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[textField("team_id","Identifiant de l'équipe"),textField("players","Joueurs : un pseudo par ligne",2,true)]);
+    if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[textField("team_a","Identifiant de ton équipe"),textField("team_b","Identifiant de l'adversaire"),textField("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),textField("format","Format BO3, BO5 ou BO7")]);
+    if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[textField("match_id","Identifiant du match"),textField("score_a","Manches de l'équipe A"),textField("score_b","Manches de l'équipe B")]);
     return interactionResponse(4,{content:"Commande RIFT inconnue.",flags:64});
   }
   if(interaction.type===5) {
