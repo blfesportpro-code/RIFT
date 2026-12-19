@@ -151,6 +151,49 @@ async function discordInteraction(request,env) {
   catch { return new Response("invalid request body",{status:400}); }
   if(!interaction||typeof interaction!=="object"||Array.isArray(interaction)) return new Response("invalid request body",{status:400});
   if(interaction.type===1) return json({type:1});
+  if(interaction.type===3) {
+    const guildId=env.DISCORD_GUILD_ID;
+    const discordId=interaction.member?.user?.id;
+    if(!guildId||!env.DISCORD_BOT_TOKEN||interaction.guild_id!==guildId||!discordId) {
+      return interactionResponse(4,{content:"Configuration du serveur RIFT indisponible.",flags:64});
+    }
+    const customId=interaction.data?.custom_id;
+    const rolesResponse=await discordFetch("/guilds/"+guildId+"/roles",{headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
+    if(!rolesResponse.ok) return interactionResponse(4,{content:"Impossible de vérifier les rôles RIFT. Contacte le staff.",flags:64});
+    const roles=await rolesResponse.json();
+    const roleByName=name=>roles.find(role=>role.name===name);
+    const memberRole=roleByName("Membre");
+    const newcomerRole=roleByName("Nouveau membre");
+    const interestNames={
+      teams:"Intérêt • Équipes",
+      competition:"Intérêt • Compétition",
+      community:"Intérêt • Communauté",
+      news:"Intérêt • Actualités"
+    };
+    if(customId==="rift:accept_rules") {
+      if(!memberRole) return interactionResponse(4,{content:"Le rôle Membre est introuvable. Préviens le staff.",flags:64});
+      const add=await discordFetch("/guilds/"+guildId+"/members/"+discordId+"/roles/"+memberRole.id,{method:"PUT",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
+      if(!add.ok) return interactionResponse(4,{content:"Je n'ai pas pu attribuer le rôle Membre. Le staff doit vérifier les permissions du bot.",flags:64});
+      if(newcomerRole) await discordFetch("/guilds/"+guildId+"/members/"+discordId+"/roles/"+newcomerRole.id,{method:"DELETE",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
+      return interactionResponse(4,{content:"✅ Règlement accepté ! Tes salons sont maintenant accessibles. Choisis tes centres d'intérêt dans #choisir-mes-interets.",flags:64});
+    }
+    if(customId==="rift:interests") {
+      const member=await discordFetch("/guilds/"+guildId+"/members/"+discordId,{headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
+      if(!member.ok) return interactionResponse(4,{content:"Impossible de vérifier ton accès au serveur.",flags:64});
+      const memberData=await member.json();
+      if(!memberRole||!memberData.roles.includes(memberRole.id)) return interactionResponse(4,{content:"Accepte d'abord le règlement dans #reglement.",flags:64});
+      const selected=new Set((interaction.data.values||[]).filter(value=>Object.hasOwn(interestNames,value)));
+      for(const [key,name] of Object.entries(interestNames)) {
+        const role=roleByName(name);
+        if(!role) continue;
+        const method=selected.has(key)?"PUT":"DELETE";
+        const changed=await discordFetch("/guilds/"+guildId+"/members/"+discordId+"/roles/"+role.id,{method,headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
+        if(!changed.ok) return interactionResponse(4,{content:"Un choix n'a pas pu être enregistré. Vérifie les permissions du bot avec le staff.",flags:64});
+      }
+      return interactionResponse(4,{content:"✨ Tes centres d'intérêt ont été mis à jour. Tu peux modifier tes choix quand tu veux.",flags:64});
+    }
+    return interactionResponse(4,{content:"Interaction RIFT inconnue.",flags:64});
+  }
   if(interaction.type===2) {
     const command=interaction.data.name;
     if(command==="verifier-equipe"||command==="valider-resultat"){
