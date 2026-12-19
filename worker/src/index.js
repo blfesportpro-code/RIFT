@@ -644,6 +644,24 @@ async function api(request,env,url) {
     const timestamp=now(),recent=await env.DB.prepare("SELECT created_at FROM team_messages WHERE sender_user_id=? ORDER BY created_at DESC LIMIT 1").bind(user.id).first();if(recent&&timestamp-recent.created_at<2000)return json({error:"message_rate_limited",retry_after_ms:2000-(timestamp-recent.created_at)},429);const messageId=id();await env.DB.prepare("INSERT INTO team_messages(id,conversation_id,sender_user_id,sender_team_id,body,created_at) VALUES(?,?,?,?,?,?)").bind(messageId,conversation.id,user.id,membership.team_id,message,timestamp).run();
     return json({ok:true,id:messageId},201);
   }
+  const teamCosmetics=path.match(/^\\/api\\/teams\\/([^/]+)\\/cosmetics$/);
+  if(method==="GET"&&teamCosmetics){
+    requireUser(user);
+    const teamId=teamCosmetics[1];
+    const membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamId,user.id).first();
+    if(!membership||!["owner","manager","captain"].includes(membership.role))return json({error:"team_manager_required"},403);
+    const team=await env.DB.prepare("SELECT id,name,logo_url,primary_color FROM teams WHERE id=?").bind(teamId).first();
+    if(!team)return json({error:"team_not_found"},404);
+    const designs=[
+      ["badge","crest","Écusson classique",100],["badge","shield","Bouclier compétitif",125],["badge","hex","Hexagone signature",150],["badge","star","Étoile champion",175],
+      ["banner","slash","Bannière diagonale",180],["banner","arena","Bannière arena",220],["banner","pulse","Bannière pulse",250],["banner","royal","Bannière royale",300],
+      ["frame","orbit","Cadre orbit",140],["frame","circuit","Cadre circuit",165],["frame","crown","Cadre couronne",190],["frame","prism","Cadre prism",220]
+    ];
+    const inserts=designs.map(([type,key,name,cost])=>env.DB.prepare("INSERT OR IGNORE INTO team_shop_items(id,name,description,item_type,asset_key,cost_points,team_id,variant_key,active) VALUES(?,?,?,?,?,?,?, ?,1)").bind("cos-"+teamId+"-"+key,team.name+" · "+name,"Création exclusive générée avec le logo et les couleurs de "+team.name+".",type,"generated-"+key,cost,teamId,key));
+    await env.DB.batch(inserts);
+    const rows=await env.DB.prepare("SELECT id,name,description,item_type,asset_key,cost_points,variant_key FROM team_shop_items WHERE team_id=? AND active=1 ORDER BY CASE item_type WHEN 'badge' THEN 1 WHEN 'banner' THEN 2 ELSE 3 END,cost_points").bind(teamId).all();
+    return json({items:rows.results,team});
+  }
   if(method==="GET"&&path==="/api/team-shop"){
     const rows=await env.DB.prepare("SELECT id,name,description,item_type,asset_key,cost_points FROM team_shop_items WHERE active=1 ORDER BY cost_points").all();
     return json({items:rows.results});
@@ -657,7 +675,7 @@ async function api(request,env,url) {
   if(method==="POST"&&teamPurchase){
     requireUser(user);const data=await body(request),membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamPurchase[1],user.id).first();
     if(!membership||!["owner","manager"].includes(membership.role))return json({error:"team_manager_required"},403);
-    const item=await env.DB.prepare("SELECT * FROM team_shop_items WHERE id=? AND active=1").bind(data.item_id).first();
+    const item=await env.DB.prepare("SELECT * FROM team_shop_items WHERE id=? AND active=1 AND (team_id IS NULL OR team_id=?)").bind(data.item_id).first();
     if(!item)return json({error:"shop_item_not_found"},404);
     const team=await env.DB.prepare("SELECT team_points FROM teams WHERE id=?").bind(teamPurchase[1]).first();
     if(!team||team.team_points<item.cost_points)return json({error:"insufficient_team_points"},409);
@@ -671,7 +689,7 @@ async function api(request,env,url) {
   if(method==="POST"&&teamEquip){
     requireUser(user);const data=await body(request),membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamEquip[1],user.id).first();
     if(!membership||!["owner","manager"].includes(membership.role))return json({error:"team_manager_required"},403);
-    const item=await env.DB.prepare("SELECT item_type FROM team_shop_items WHERE id=?").bind(data.item_id).first();
+    const item=await env.DB.prepare("SELECT item_type,team_id FROM team_shop_items WHERE id=? AND (team_id IS NULL OR team_id=?)").bind(data.item_id).first();
     if(!item)return json({error:"shop_item_not_found"},404);
     const owned=await env.DB.prepare("SELECT 1 FROM team_inventory WHERE team_id=? AND item_id=?").bind(teamEquip[1],data.item_id).first();
     if(!owned)return json({error:"item_not_owned"},404);
