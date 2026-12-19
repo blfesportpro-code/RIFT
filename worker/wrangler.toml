@@ -11,11 +11,7 @@ migrations_dir = "migrations"
 [vars]
 SITE_ORIGIN = "https://blfesportpro-code.github.io"
 SITE_URL = "https://blfesportpro-code.github.io/RIFT/"
-OAUTH_REDIRECT_URI = "https://YOUR_WORKER_DOMAIN/auth/discord/callback"
-
-DISCORD_ANNOUNCEMENTS_CHANNEL_ID = "REPLACE_WITH_DISCORD_CHANNEL_ID"
-
-DISCORD_RESULTS_CHANNEL_ID = "REPLACE_WITH_RESULTS_CHANNEL_ID"
+OAUTH_REDIRECT_URI = "https://rift-api.enzo-reuziault-d60.workers.dev/auth/discord/callback"
 
 [triggers]
 crons = ["0 0 * * 1"]
