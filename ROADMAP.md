@@ -12,7 +12,8 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Base PWA : manifeste, icône et service worker
 - [ ] Audit visuel complet sur navigateurs et appareils réels
 - [ ] Finaliser les logos et visuels réels
-- [x] Déployer le site avec GitHub Actions sur GitHub Pages\n- [ ] Vérifier le rendu visuel sur navigateurs et appareils réels
+- [x] Déployer le site avec GitHub Actions sur GitHub Pages
+- [ ] Vérifier le rendu visuel sur navigateurs et appareils réels
 
 ## 2. Backend et données
 - [x] Schéma relationnel et migrations D1
@@ -101,8 +102,11 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Validation des équipes et résultats
 - [x] Gestion des signalements en lecture
 - [x] Liste des statistiques globales
-- [x] API de suspension/réactivation, correction et rejet des résultats, avec journalisation des actions\n- [ ] Finaliser les contrôles d'administration depuis l'interface et tester les cas limites
-- [x] API de consultation des 100 dernières entrées du journal d'audit\n- [x] Afficher les 100 dernières entrées du journal d'audit dans le panel\n- [ ] Ajouter des filtres au journal d'audit
+- [x] API de suspension/réactivation, correction et rejet des résultats, avec journalisation des actions
+- [ ] Finaliser les contrôles d'administration depuis l'interface et tester les cas limites
+- [x] API de consultation des 100 dernières entrées du journal d'audit
+- [x] Afficher les 100 dernières entrées du journal d'audit dans le panel
+- [ ] Ajouter des filtres au journal d'audit
 - [ ] Sauvegardes et procédure de restauration testées
 
 ## 10. Tests et lancement
