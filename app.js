@@ -1,19 +1,6 @@
-const teams=[
- {id:'nova',name:'NOVA Esports',tag:'NOVA',color:'linear-gradient(135deg,#7c5cff,#3e2a9c)',points:42,elo:1648,m:16,w:14,d:2,diff:24,form:'WWWWW'},
- {id:'orbit',name:'Orbit Gaming',tag:'OG',color:'linear-gradient(135deg,#29b9cf,#17617b)',points:36,elo:1582,m:16,w:12,d:4,diff:15,form:'WWLWW'},
- {id:'vortex',name:'Vortex',tag:'VX',color:'linear-gradient(135deg,#ed8c48,#8f3c27)',points:33,elo:1541,m:16,w:11,d:5,diff:11,form:'WLWWW'},
- {id:'zenith',name:'Zenith Club',tag:'ZEN',color:'linear-gradient(135deg,#55b98c,#20634f)',points:30,elo:1510,m:16,w:10,d:6,diff:8,form:'LWWLW'},
- {id:'eclipse',name:'Eclipse',tag:'ECL',color:'linear-gradient(135deg,#8b91a8,#41465d)',points:27,elo:1472,m:16,w:9,d:7,diff:3,form:'WWLLW'},
- {id:'phoenix',name:'Phoenix RL',tag:'PHX',color:'linear-gradient(135deg,#e65c75,#8c2443)',points:24,elo:1433,m:16,w:8,d:8,diff:-2,form:'LWLWL'}
-];
-const matches=[
- {id:1,a:'nova',b:'orbit',startAt:'2026-12-19T20:00:00+01:00',event:'RIFT COMMUNITY SERIES',format:'BO5',votes:[68,32],popular:240},
- {id:2,a:'vortex',b:'zenith',startAt:'2026-12-20T18:30:00+01:00',event:'OPEN QUALIFIER',format:'BO7',votes:[44,56],popular:182},
- {id:3,a:'eclipse',b:'phoenix',startAt:'2026-12-20T21:00:00+01:00',event:'COMMUNITY CUP',format:'BO5',votes:[73,27],popular:156},
- {id:4,a:'orbit',b:'vortex',startAt:'2026-12-22T19:00:00+01:00',event:'RIFT COMMUNITY SERIES',format:'BO3',votes:[51,49],popular:119}
-];
+const teams=[];
+const matches=[];
 let activeFilter='all',rankMode='points',predictions={};
-try{predictions=JSON.parse(localStorage.getItem('rift-picks')||'{}');if(!predictions||typeof predictions!=='object'||Array.isArray(predictions))predictions={}}catch{predictions={}}
 window.RIFT_DATA={teams,matches,predictions};
 const $=s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s));
 const team=id=>teams.find(t=>t.id===id);
@@ -31,7 +18,7 @@ function renderMatches(){
  let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='live'&&matchStatus(m)==='live')||(activeFilter==='done'&&matchStatus(m)==='done'));
  if($('#matchSort')?.value==='popular')list.sort((a,b)=>b.popular-a.popular);else list.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
  $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),pick=predictions[m.id],status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${escHTML(m.event)}</span><span class="match-state">${status==='open'?'● PRONOSTICS OUVERTS':status==='live'?'● EN DIRECT':status==='done'?'TERMINÉ':'PRONOSTICS FERMÉS'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${escHTML(a.name)}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${escHTML(b.name)}</b><small>${b.elo} ELO</small></div></div><div class="vote-label"><span>${escHTML(a.name)} · ${m.votes[0]}%</span><span>${m.votes[1]}% · ${escHTML(b.name)}</span></div><div class="vote-bar"><span class="vote-a" style="width:${m.votes[0]}%"></span><span class="vote-b"></span></div><div class="pick-row"><button class="pick-btn ${pick===a.id?'selected':''}" data-pick="${m.id}" data-team="${a.id}" ${status!=='open'?'disabled':''}>Victoire ${escHTML(a.tag)}</button><button class="pick-btn ${pick===b.id?'selected':''}" data-pick="${m.id}" data-team="${b.id}" ${status!=='open'?'disabled':''}>Victoire ${escHTML(b.tag)}</button></div><div class="card-foot"><span>${matchDate(m)}${m.score?' · '+m.score.join('–'):''}</span><span>${m.format} · ${m.popular} pronostics</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Reviens bientôt pour découvrir les prochaines rencontres.</p></div>';
- $('[data-pick]').forEach(btn=>btn.addEventListener('click',async()=>{const match=matches.find(m=>String(m.id)===btn.dataset.pick);if(!match||matchStatus(match)!=='open'){toast('Les pronostics de ce match sont fermés.');renderMatches();return;}if(window.RIFT_API?.ready){try{await window.RIFT_API.savePrediction(btn.dataset.pick,btn.dataset.team);predictions[btn.dataset.pick]=btn.dataset.team;toast('Pronostic enregistré sur ton compte RIFT.');renderMatches();return;}catch(e){toast(e.message==='authentication_required'?'Connecte-toi avec Discord pour pronostiquer.':e.message==='predictions_closed'?'Les pronostics sont fermés.':'Impossible d’enregistrer le pronostic.');return;}}predictions[btn.dataset.pick]=btn.dataset.team;try{localStorage.setItem('rift-picks',JSON.stringify(predictions));toast('Pronostic enregistré sur cet appareil (démo).')}catch{toast('Stockage indisponible : pronostic non conservé.')}renderMatches()}));
+ $('[data-pick]').forEach(btn=>btn.addEventListener('click',async()=>{const match=matches.find(m=>String(m.id)===btn.dataset.pick);if(!match||matchStatus(match)!=='open'){toast('Les pronostics de ce match sont fermés.');renderMatches();return;}if(window.RIFT_API?.ready){try{await window.RIFT_API.savePrediction(btn.dataset.pick,btn.dataset.team);predictions[btn.dataset.pick]=btn.dataset.team;toast('Pronostic enregistré sur ton compte RIFT.');renderMatches();return;}catch(e){toast(e.message==='authentication_required'?'Connecte-toi avec Discord pour pronostiquer.':e.message==='predictions_closed'?'Les pronostics sont fermés.':'Impossible d’enregistrer le pronostic.');return;}}toast('Connecte-toi et vérifie la connexion à RIFT pour enregistrer un pronostic.');}));
 }
 function renderTeams(){
  let q=($('#teamSearch')?.value||'').toLowerCase(),list=teams.filter(t=>t.name.toLowerCase().includes(q));
