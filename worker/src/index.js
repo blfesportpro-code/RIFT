@@ -76,7 +76,9 @@ async function boundedText(request,max=65536) {
   catch { throw Object.assign(new Error("invalid_utf8"),{status:400}); }
 }
 async function session(request,env) {
-  const raw=await unsign(cookie(request,"rift_session"),env.SESSION_SECRET||"");
+  const authorization=request.headers.get("Authorization")||"";
+  const bearer=authorization.startsWith("Bearer ")?authorization.slice(7):null;
+  const raw=await unsign(bearer||cookie(request,"rift_session"),env.SESSION_SECRET||"");
   if(!raw) return null;
   try {
     const data=JSON.parse(raw),timestamp=now();
@@ -118,8 +120,13 @@ async function authCallback(request,env) {
   await env.DB.prepare("INSERT INTO users(id,discord_id,username,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET username=excluded.username,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at").bind(uid,me.id,me.global_name||me.username,avatar,timestamp,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(uid,"community-member",timestamp).run();
-  const signed=await sign(JSON.stringify({uid,exp:timestamp+2592000000}),env.SESSION_SECRET);
-  const siteBase=env.SITE_URL||env.SITE_ORIGIN,siteUrl=siteBase.endsWith("/")?siteBase.slice(0,-1):siteBase; const headers=new Headers({location:siteUrl+"/?login=success","cache-control":"no-store"}); headers.append("set-cookie",cookieHeader("rift_session",signed,2592000,"None")); headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"); return new Response(null,{status:302,headers});
+  const handoff=crypto.randomUUID()+crypto.randomUUID(),digest=await crypto.subtle.digest("SHA-256",enc.encode(handoff));
+  const handoffHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  await env.DB.prepare("INSERT INTO auth_handoffs(code_hash,user_id,expires_at) VALUES(?,?,?)").bind(handoffHash,uid,timestamp+60000).run();
+  const siteBase=env.SITE_URL||env.SITE_ORIGIN,siteUrl=siteBase.endsWith("/")?siteBase.slice(0,-1):siteBase;
+  const headers=new Headers({location:siteUrl+"/#rift_code="+encodeURIComponent(handoff),"cache-control":"no-store","referrer-policy":"no-referrer"});
+  headers.append("set-cookie","rift_oauth_state=; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=0");
+  return new Response(null,{status:302,headers});
 }
 async function verifyDiscord(request,env,raw) {
   const sig=request.headers.get("X-Signature-Ed25519"),timestamp=request.headers.get("X-Signature-Timestamp");
@@ -226,6 +233,16 @@ async function discordInteraction(request,env) {
 }
 async function api(request,env,url) {
   const method=request.method,path=url.pathname;
+  if(method==="POST"&&path==="/api/auth/exchange"){
+    const data=await body(request,2048),handoff=typeof data.code==="string"?data.code:"";
+    if(!/^[0-9a-f-]{72}$/.test(handoff))return json({error:"invalid_or_expired_login_code"},401);
+    const digest=await crypto.subtle.digest("SHA-256",enc.encode(handoff));
+    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+    const row=await env.DB.prepare("DELETE FROM auth_handoffs WHERE code_hash=? AND expires_at>? RETURNING user_id").bind(hash,now()).first();
+    if(!row)return json({error:"invalid_or_expired_login_code"},401);
+    const signed=await sign(JSON.stringify({uid:row.user_id,exp:now()+2592000000}),env.SESSION_SECRET);
+    return json({token:signed});
+  }
   if(method==="POST"&&path==="/internal/discord/results"){
     if(!env.RIFT_BOT_WEBHOOK_SECRET||request.headers.get("X-RIFT-BOT-SECRET")!==env.RIFT_BOT_WEBHOOK_SECRET)return json({error:"bot_auth_failed"},401);
     const data=await body(request);
