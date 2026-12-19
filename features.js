@@ -68,6 +68,16 @@
     await loadComments();
   }
   let activeTeamConversation=null;
+  async function renderRosterManagement(teams){
+    const root=$("#rosterManagement");if(!root)return;
+    const manageable=(teams||[]).filter(t=>["owner","captain","manager"].includes(t.role));
+    if(!manageable.length){root.innerHTML=empty("Aucune équipe que tu peux gérer. Les propriétaires, capitaines et managers peuvent créer des rosters.");return;}
+    const panels=await Promise.all(manageable.map(async team=>{
+      let rosters=[];try{rosters=(await api().request("/api/teams/"+encodeURIComponent(team.id)+"/rosters")).rosters||[];}catch(err){return '<article class="feature-row vertical"><b>'+esc(team.name)+'</b>'+empty("Chargement impossible : "+err.message)+'</article>';}
+      return '<article class="feature-row vertical roster-team" data-roster-team="'+esc(team.id)+'"><div class="panel-head"><div><b>'+esc(team.name)+'</b><small>Identifiant équipe : <code>'+esc(team.id)+'</code></small><small>Copie cet identifiant si un autre outil le demande.</small></div><button type="button" class="small-action" data-copy-team-id="'+esc(team.id)+'">Copier l’ID</button></div><div class="feature-list">'+(rosters.map(r=>'<div class="feature-row vertical"><div class="feature-row"><b>'+esc(r.name)+'</b><button type="button" class="small-action" data-edit-roster="'+esc(r.id)+'" data-roster-name="'+esc(r.name)+'" data-roster-players="'+esc(JSON.stringify(r.players||[]))+'">Modifier</button></div><small>Version '+Number(r.version_number||0)+' · '+(r.players||[]).length+' joueur(s)</small><div class="team-profile-roster">'+(r.players||[]).map(p=>'<span class="count-pill">'+esc(p)+'</span>').join("")+'</div></div>').join("")||empty("Aucun roster pour cette équipe.")+'</div><button type="button" class="small-action" data-new-roster="'+esc(team.id)+'">+ Créer un roster</button><form class="stack-form roster-editor" data-roster-editor data-team-id="'+esc(team.id)+'" hidden><label>Nom du roster</label><input name="roster_name" maxlength="40" placeholder="Ex. Roster A" required><label>Joueurs (8 maximum)</label><div data-player-fields><div class="roster-player-field"><input name="player" maxlength="48" placeholder="Pseudo du joueur" required><button type="button" class="small-action danger" data-remove-player>−</button></div></div><button type="button" class="small-action" data-add-player>+ Ajouter un joueur</button><div class="action-row"><button type="submit" class="primary-btn">Enregistrer</button><button type="button" class="small-action" data-cancel-editor>Annuler</button></div></form></article>';
+    }));
+    root.innerHTML=panels.join("");
+  }
   async function teamWorkspace(){
     if(!api()?.ready||!api().user){
       $("#myTeams").innerHTML=empty("Connecte-toi avec Discord pour retrouver tes équipes.");
@@ -80,6 +90,7 @@
     }
     const [mine,conversations,shop]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations"),api().request("/api/team-shop")]);
     const teams=mine.teams||[];
+    await renderRosterManagement(teams);
     const teamRows=await Promise.all(teams.map(async t=>{
       let members=[];
       try{members=(await api().request("/api/teams/"+encodeURIComponent(t.id)+"/members")).members||[];}catch{}
@@ -179,6 +190,24 @@
     }catch(err){say("Action impossible : "+err.message);}
   });
   $("#teamShopSelect")?.addEventListener("change",async e=>{try{const shop=await api().request("/api/team-shop");await renderTeamShop(shop.items||[],e.target.value);}catch(err){say("Boutique indisponible : "+err.message);}});
+  document.addEventListener("click",async e=>{
+    const copy=e.target.closest("[data-copy-team-id]"),create=e.target.closest("[data-new-roster]"),edit=e.target.closest("[data-edit-roster]"),add=e.target.closest("[data-add-player]"),remove=e.target.closest("[data-remove-player]"),cancel=e.target.closest("[data-cancel-editor]");
+    if(copy){try{await navigator.clipboard.writeText(copy.dataset.copyTeamId);say("Identifiant de l'équipe copié.");}catch{say("Copie impossible sur cet appareil.");}return;}
+    if(create){const form=create.closest(".roster-team").querySelector("[data-roster-editor]");form.hidden=false;form.dataset.rosterId="";form.reset();form.querySelector("[data-player-fields]").innerHTML='<div class="roster-player-field"><input name="player" maxlength="48" placeholder="Pseudo du joueur" required><button type="button" class="small-action danger" data-remove-player>−</button></div>';return;}
+    if(edit){const form=edit.closest(".roster-team").querySelector("[data-roster-editor]");form.hidden=false;form.dataset.rosterId=edit.dataset.editRoster;form.querySelector('[name="roster_name"]').value=edit.dataset.rosterName||"";const players=JSON.parse(edit.dataset.rosterPlayers||"[]");form.querySelector("[data-player-fields]").innerHTML=(players.length?players:[""]).map(p=>'<div class="roster-player-field"><input name="player" maxlength="48" placeholder="Pseudo du joueur" value="'+esc(p)+'" required><button type="button" class="small-action danger" data-remove-player>−</button></div>').join("");return;}
+    if(add){const fields=add.closest("[data-roster-editor]").querySelector("[data-player-fields]");if(fields.querySelectorAll('input[name="player"]').length>=8){say("8 joueurs maximum par roster.");return;}const row=document.createElement("div");row.className="roster-player-field";row.innerHTML='<input name="player" maxlength="48" placeholder="Pseudo du joueur" required><button type="button" class="small-action danger" data-remove-player>−</button>';fields.append(row);return;}
+    if(remove){const fields=remove.closest("[data-player-fields]");if(fields.querySelectorAll('input[name="player"]').length<=1){say("Garde au moins un joueur.");return;}remove.closest(".roster-player-field").remove();return;}
+    if(cancel){cancel.closest("[data-roster-editor]").hidden=true;return;}
+  });
+  document.addEventListener("submit",async e=>{
+    const form=e.target.closest("[data-roster-editor]");if(!form)return;e.preventDefault();
+    const rosterId=form.dataset.rosterId||"",teamId=form.dataset.teamId,name=form.querySelector('[name="roster_name"]').value.trim(),players=[...form.querySelectorAll('input[name="player"]')].map(x=>x.value.trim()).filter(Boolean);
+    try{
+      if(rosterId){await api().request("/api/rosters/"+encodeURIComponent(rosterId),{method:"PATCH",body:JSON.stringify({name})});await api().request("/api/rosters/"+encodeURIComponent(rosterId)+"/versions",{method:"POST",body:JSON.stringify({players})});say("Roster modifié.");}
+      else{await api().request("/api/teams/"+encodeURIComponent(teamId)+"/rosters",{method:"POST",body:JSON.stringify({name,players})});say("Roster créé.");}
+      await teamWorkspace();
+    }catch(err){const messages={roster_name_exists:"Ce nom existe déjà dans cette équipe.",invalid_roster_name:"Le nom doit contenir 1 à 40 caractères.",invalid_roster_players:"Il faut entre 1 et 8 joueurs.",invalid_player_tag:"Un pseudo contient des caractères non acceptés.",team_manager_required:"Tu n'as pas les droits pour gérer les rosters."};say(messages[err.message]||"Enregistrement impossible : "+err.message);}
+  });
   $("#teamConversationForm")?.addEventListener("submit",async e=>{
     e.preventDefault();
     try{
