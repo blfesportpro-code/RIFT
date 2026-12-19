@@ -116,7 +116,7 @@ async function discordInteraction(request,env) {
     }
     const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
     const input=(custom_id,label,style=1,required=true,placeholder="")=>({type:1,components:[{type:4,custom_id,label,style,required,max_length:style===2?1000:100,placeholder}]});
-    if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[input("name","Nom de l'équipe"),input("logo","URL du logo (facultatif)",1,false)]);
+    if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[input("name","Nom de l'équipe"),input("logo","URL du logo (facultatif)",1,false),input("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[input("team_id","Identifiant de l'équipe"),input("name","Nouveau nom"),input("logo","URL du logo (facultatif)",1,false)]);
     if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
     if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[input("team_a","Identifiant de ton équipe"),input("team_b","Identifiant de l'adversaire"),input("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),input("format","Format BO3, BO5 ou BO7")]);
@@ -132,7 +132,7 @@ async function discordInteraction(request,env) {
     try {
       if(name==="rift:team:create") {
         const teamId=id(),slug=fields.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
-        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),safeHttpsUrl(fields.logo)||null,"pending",user.id,timestamp,timestamp).run();
+        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,primary_color,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),safeHttpsUrl(fields.logo)||null,/^#[0-9a-fA-F]{6}$/.test(fields.color||"")?fields.color.toUpperCase():"#7657FF","pending",user.id,timestamp,timestamp).run();
         await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
         return interactionResponse(4,{content:"Demande d'inscription créée. Identifiant : "+teamId+". Elle attend la vérification d'un administrateur.",flags:64});
       }
@@ -258,9 +258,117 @@ async function api(request,env,url) {
   if(method==="POST"&&path==="/api/teams") {
     requireUser(user);const data=await body(request);if(typeof data.name!=="string"||data.name.trim().length<2||data.name.length>60)return json({error:"invalid_team_name"},400);
     const teamId=id(),timestamp=now(),slug=data.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
-    await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(teamId,slug,data.name.trim(),safeHttpsUrl(data.logo_url),"pending",user.id,timestamp,timestamp).run();
+    await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,primary_color,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(teamId,slug,data.name.trim(),safeHttpsUrl(data.logo_url),/^#[0-9a-fA-F]{6}$/.test(data.primary_color||"")?data.primary_color.toUpperCase():"#7657FF","pending",user.id,timestamp,timestamp).run();
     await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
     return json({team_id:teamId,status:"pending"},201);
+  }
+
+  if(method==="GET"&&path==="/api/me/teams"){
+    requireUser(user);
+    const rows=await env.DB.prepare("SELECT t.id,t.slug,t.name,t.logo_url,t.primary_color,t.verification_status,t.team_points,tm.role,tm.joined_at FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.left_at IS NULL ORDER BY tm.joined_at").bind(user.id).all();
+    return json({teams:rows.results});
+  }
+  const teamMembers=path.match(/^\/api\/teams\/([^/]+)\/members$/);
+  if(method==="GET"&&teamMembers){
+    const rows=await env.DB.prepare("SELECT u.id,u.discord_id,u.username,u.display_name,u.avatar_url,tm.role,tm.joined_at FROM team_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND tm.left_at IS NULL ORDER BY CASE tm.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,tm.joined_at").bind(teamMembers[1]).all();
+    return json({members:rows.results});
+  }
+  if(method==="POST"&&teamMembers){
+    requireUser(user);const data=await body(request);
+    const manager=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamMembers[1],user.id).first();
+    if(!manager||!["owner","manager"].includes(manager.role))return json({error:"team_manager_required"},403);
+    const target=await env.DB.prepare("SELECT id FROM users WHERE discord_id=? AND is_suspended=0").bind(String(data.discord_id||"").trim()).first();
+    if(!target)return json({error:"discord_user_must_login_first"},404);
+    const existing=await env.DB.prepare("SELECT id FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamMembers[1],target.id).first();
+    if(existing)return json({error:"already_team_member"},409);
+    await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamMembers[1],target.id,"player",now()).run();
+    return json({ok:true},201);
+  }
+  const teamRole=path.match(/^\/api\/teams\/([^/]+)\/members\/([^/]+)\/role$/);
+  if(method==="PATCH"&&teamRole){
+    requireUser(user);const data=await body(request);
+    const actor=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamRole[1],user.id).first();
+    if(!actor||actor.role!=="owner")return json({error:"team_owner_required"},403);
+    if(!["manager","player"].includes(data.role)||teamRole[2]===user.id)return json({error:"invalid_team_role"},400);
+    const changed=await env.DB.prepare("UPDATE team_memberships SET role=? WHERE team_id=? AND user_id=? AND left_at IS NULL AND role<>'owner'").bind(data.role,teamRole[1],teamRole[2]).run();
+    return changed.meta.changes?json({ok:true}):json({error:"team_member_not_found"},404);
+  }
+  const teamLeave=path.match(/^\/api\/teams\/([^/]+)\/members\/([^/]+)$/);
+  if(method==="DELETE"&&teamLeave){
+    requireUser(user);
+    const actor=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamLeave[1],user.id).first();
+    if(!actor||(!["owner","manager"].includes(actor.role)&&teamLeave[2]!==user.id))return json({error:"team_permission_denied"},403);
+    if(teamLeave[2]===user.id&&actor.role==="owner")return json({error:"transfer_ownership_before_leaving"},409);
+    const changed=await env.DB.prepare("UPDATE team_memberships SET left_at=? WHERE team_id=? AND user_id=? AND left_at IS NULL AND role<>'owner'").bind(now(),teamLeave[1],teamLeave[2]).run();
+    return changed.meta.changes?json({ok:true}):json({error:"team_member_not_found"},404);
+  }
+  if(method==="GET"&&path==="/api/team-conversations"){
+    requireUser(user);
+    const rows=await env.DB.prepare("SELECT c.id,c.created_at,a.id AS team_a_id,a.name AS team_a_name,a.primary_color AS team_a_color,b.id AS team_b_id,b.name AS team_b_name,b.primary_color AS team_b_color,(SELECT body FROM team_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,(SELECT created_at FROM team_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at FROM team_conversations c JOIN teams a ON a.id=c.team_a_id JOIN teams b ON b.id=c.team_b_id WHERE EXISTS(SELECT 1 FROM team_memberships tm WHERE tm.team_id IN (c.team_a_id,c.team_b_id) AND tm.user_id=? AND tm.left_at IS NULL) ORDER BY COALESCE(last_message_at,c.created_at) DESC").bind(user.id).all();
+    return json({conversations:rows.results});
+  }
+  if(method==="POST"&&path==="/api/team-conversations"){
+    requireUser(user);const data=await body(request),own=String(data.team_id||""),other=String(data.other_team_id||"");
+    if(!own||!other||own===other)return json({error:"invalid_teams"},400);
+    const membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(own,user.id).first();
+    if(!membership||!["owner","manager"].includes(membership.role))return json({error:"team_manager_required"},403);
+    const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(other).first();
+    if(!opponent)return json({error:"opponent_team_not_found"},404);
+    const pair=[own,other].sort(),existing=await env.DB.prepare("SELECT id FROM team_conversations WHERE team_a_id=? AND team_b_id=?").bind(pair[0],pair[1]).first();
+    if(existing)return json({id:existing.id,existing:true});
+    const conversationId=id();await env.DB.prepare("INSERT INTO team_conversations(id,team_a_id,team_b_id,created_by_user_id,created_at) VALUES(?,?,?,?,?)").bind(conversationId,pair[0],pair[1],user.id,now()).run();
+    return json({id:conversationId},201);
+  }
+  const conversationMessages=path.match(/^\/api\/team-conversations\/([^/]+)\/messages$/);
+  if(method==="GET"&&conversationMessages){
+    requireUser(user);
+    const conversation=await env.DB.prepare("SELECT * FROM team_conversations WHERE id=? AND EXISTS(SELECT 1 FROM team_memberships tm WHERE tm.team_id IN (team_a_id,team_b_id) AND tm.user_id=? AND tm.left_at IS NULL)").bind(conversationMessages[1],user.id).first();
+    if(!conversation)return json({error:"conversation_not_found"},404);
+    const rows=await env.DB.prepare("SELECT m.id,m.body,m.created_at,m.sender_team_id,t.name AS sender_team_name,t.primary_color,u.username AS sender_name FROM team_messages m JOIN teams t ON t.id=m.sender_team_id JOIN users u ON u.id=m.sender_user_id WHERE m.conversation_id=? ORDER BY m.created_at DESC LIMIT 100").bind(conversation.id).all();
+    return json({messages:rows.results.reverse()});
+  }
+  if(method==="POST"&&conversationMessages){
+    requireUser(user);const data=await body(request,5000),message=typeof data.body==="string"?data.body.trim():"";
+    if(!message||message.length>2000)return json({error:"invalid_message"},400);
+    const conversation=await env.DB.prepare("SELECT * FROM team_conversations WHERE id=?").bind(conversationMessages[1]).first();
+    if(!conversation)return json({error:"conversation_not_found"},404);
+    const membership=await env.DB.prepare("SELECT team_id FROM team_memberships WHERE team_id IN (?,?) AND user_id=? AND left_at IS NULL ORDER BY CASE WHEN team_id=? THEN 0 ELSE 1 END LIMIT 1").bind(conversation.team_a_id,conversation.team_b_id,user.id,data.team_id||conversation.team_a_id).first();
+    if(!membership)return json({error:"conversation_access_denied"},403);
+    const messageId=id();await env.DB.prepare("INSERT INTO team_messages(id,conversation_id,sender_user_id,sender_team_id,body,created_at) VALUES(?,?,?,?,?,?)").bind(messageId,conversation.id,user.id,membership.team_id,message,now()).run();
+    return json({ok:true,id:messageId},201);
+  }
+  if(method==="GET"&&path==="/api/team-shop"){
+    const rows=await env.DB.prepare("SELECT id,name,description,item_type,asset_key,cost_points FROM team_shop_items WHERE active=1 ORDER BY cost_points").all();
+    return json({items:rows.results});
+  }
+  const teamInventory=path.match(/^\/api\/teams\/([^/]+)\/inventory$/);
+  if(method==="GET"&&teamInventory){
+    const rows=await env.DB.prepare("SELECT i.id,i.name,i.description,i.item_type,i.asset_key,inv.purchased_at,inv.equipped_at FROM team_inventory inv JOIN team_shop_items i ON i.id=inv.item_id WHERE inv.team_id=?").bind(teamInventory[1]).all();
+    return json({inventory:rows.results});
+  }
+  const teamPurchase=path.match(/^\/api\/teams\/([^/]+)\/shop\/purchase$/);
+  if(method==="POST"&&teamPurchase){
+    requireUser(user);const data=await body(request),membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamPurchase[1],user.id).first();
+    if(!membership||!["owner","manager"].includes(membership.role))return json({error:"team_manager_required"},403);
+    const item=await env.DB.prepare("SELECT * FROM team_shop_items WHERE id=? AND active=1").bind(data.item_id).first();
+    if(!item)return json({error:"shop_item_not_found"},404);
+    const team=await env.DB.prepare("SELECT team_points FROM teams WHERE id=?").bind(teamPurchase[1]).first();
+    if(!team||team.team_points<item.cost_points)return json({error:"insufficient_team_points"},409);
+    const already=await env.DB.prepare("SELECT 1 FROM team_inventory WHERE team_id=? AND item_id=?").bind(teamPurchase[1],item.id).first();
+    if(already)return json({error:"item_already_owned"},409);
+    await env.DB.batch([env.DB.prepare("UPDATE teams SET team_points=team_points-? WHERE id=? AND team_points>=?").bind(item.cost_points,teamPurchase[1],item.cost_points),env.DB.prepare("INSERT INTO team_inventory(team_id,item_id,purchased_at) VALUES(?,?,?)").bind(teamPurchase[1],item.id,now())]);
+    return json({ok:true});
+  }
+  const teamEquip=path.match(/^\/api\/teams\/([^/]+)\/shop\/equip$/);
+  if(method==="POST"&&teamEquip){
+    requireUser(user);const data=await body(request),membership=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamEquip[1],user.id).first();
+    if(!membership||!["owner","manager"].includes(membership.role))return json({error:"team_manager_required"},403);
+    const item=await env.DB.prepare("SELECT item_type FROM team_shop_items WHERE id=?").bind(data.item_id).first();
+    if(!item)return json({error:"shop_item_not_found"},404);
+    const owned=await env.DB.prepare("SELECT 1 FROM team_inventory WHERE team_id=? AND item_id=?").bind(teamEquip[1],data.item_id).first();
+    if(!owned)return json({error:"item_not_owned"},404);
+    await env.DB.batch([env.DB.prepare("UPDATE team_inventory SET equipped_at=NULL WHERE team_id=? AND item_id IN (SELECT id FROM team_shop_items WHERE item_type=?)").bind(teamEquip[1],item.item_type),env.DB.prepare("UPDATE team_inventory SET equipped_at=? WHERE team_id=? AND item_id=?").bind(now(),teamEquip[1],data.item_id)]);
+    return json({ok:true});
   }
   if(method==="POST"&&path==="/api/me/notifications/read"){requireUser(user);const data=await body(request);if(data.id)await env.DB.prepare("UPDATE notifications SET read_at=? WHERE id=? AND user_id=?").bind(now(),data.id,user.id).run();else await env.DB.prepare("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL").bind(now(),user.id).run();return json({ok:true});}
   if(method==="GET"&&path==="/api/me/notifications") {requireUser(user);const rows=await env.DB.prepare("SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();return json({notifications:rows.results});}
