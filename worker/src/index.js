@@ -644,7 +644,7 @@ async function api(request,env,url) {
     const timestamp=now(),recent=await env.DB.prepare("SELECT created_at FROM team_messages WHERE sender_user_id=? ORDER BY created_at DESC LIMIT 1").bind(user.id).first();if(recent&&timestamp-recent.created_at<2000)return json({error:"message_rate_limited",retry_after_ms:2000-(timestamp-recent.created_at)},429);const messageId=id();await env.DB.prepare("INSERT INTO team_messages(id,conversation_id,sender_user_id,sender_team_id,body,created_at) VALUES(?,?,?,?,?,?)").bind(messageId,conversation.id,user.id,membership.team_id,message,timestamp).run();
     return json({ok:true,id:messageId},201);
   }
-  const teamCosmetics=path.match(/^\\/api\\/teams\\/([^/]+)\\/cosmetics$/);
+  const teamCosmetics=path.match(/^\/api\/teams\/([^/]+)\/cosmetics$/);
   if(method==="GET"&&teamCosmetics){
     requireUser(user);
     const teamId=teamCosmetics[1];
