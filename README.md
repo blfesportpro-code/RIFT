@@ -2,19 +2,18 @@
 
 Site : https://blfesportpro-code.github.io/RIFT/
 
-RIFT est une plateforme communautaire Rocket League indépendante : équipes, rosters, matchs, résultats officiels, pronostics à points virtuels, classements, progression et communauté.
+RIFT est une plateforme communautaire indépendante autour de Rocket League : équipes, rosters, matchs, résultats officiels, classements compétitifs, profils, actualités et échanges entre équipes.
 
 ## État du projet
 
-Le dépôt contient maintenant :
-- Le frontend responsive avec navigation, recherche d'équipes, thèmes clair/sombre et vues dédiées.
-- Un client API connecté aux données RIFT réelles ; aucune équipe ou rencontre fictive n'est affichée.
-- Un Worker Cloudflare avec OAuth Discord, endpoints API, interactions Discord, gestion des équipes, matchs, pronostics, classements, communauté et administration.
-- Les migrations D1/SQLite, le contrat API, les commandes Discord et les procédures de déploiement.
+Le dépôt contient :
+- Une interface responsive avec navigation, recherche et thèmes clair/sombre.
+- Un client API connecté aux données RIFT.
+- Un Worker Cloudflare avec OAuth Discord, API, interactions Discord, gestion des équipes, résultats, communauté et administration.
+- Les migrations D1/SQLite, les commandes Discord et les procédures de déploiement.
 - Une base PWA avec manifeste, icône et cache hors ligne.
-- Un workflow GitHub Actions pour contrôler le code et publier GitHub Pages.
 
-**Le site n'utilise plus de données de démonstration.** Il affiche uniquement les informations renvoyées par l'API. La base D1 doit encore recevoir les migrations avant que les fonctions dépendantes des données puissent fonctionner en production.
+Les fonctions de pronostics et les récompenses personnelles financées par ces fonctions sont désactivées dans la branche communautaire. Les anciennes tables de base de données sont conservées provisoirement afin d'éviter une suppression irréversible de données ; elles ne sont pas exposées par l'API communautaire.
 
 ## Architecture
 
@@ -24,7 +23,6 @@ Le dépôt contient maintenant :
 - Base de données : Cloudflare D1.
 - Commandes Discord : endpoint d'interactions du Worker.
 - Détection des résultats par messages : bot Gateway Node.js séparé.
-- Logos : URLs HTTPS pour le prototype ; stockage objet à connecter pour la production.
 
 ## Fichiers importants
 
@@ -36,26 +34,21 @@ Le dépôt contient maintenant :
 - `worker/register-commands.mjs` : enregistrement des commandes slash.
 - `bot/` : bot Gateway pour les messages de résultats.
 - `privacy.html` et `terms.html` : modèles légaux à compléter avant ouverture publique.
-- `docs/discord-setup.md` : structure, rôles et permissions Discord.
-- `database/schema.sql` : schéma de référence.
-- `docs/` : décisions, contrat API et déploiement.
+- `docs/` : contrat API, décisions et déploiement.
 - `ROADMAP.md` : avancement et tâches restantes.
 
-## Démarrage
+## Fonctionnalités communautaires
 
-Voir [docs/deployment.md](docs/deployment.md) pour le déploiement complet de GitHub Pages, D1, Workers et Discord.
-
-## Règles produit déjà codées (valeurs initiales ajustables)
-
-- Le classement officiel attribue 3 points par victoire.
-- Le classement ELO est séparé, démarre à 1500 et utilise un coefficient K de 32.
-- Un pronostic est verrouillé à l'heure exacte du match, vérifiée côté serveur.
-- Les points de pronostic et de boutique sont virtuels, sans argent, dépôt, paiement ni retrait.
-- Une victoire d'équipe officiellement validée rapporte 10 points de boutique, attribués une seule fois par match.
-- Un pronostic correct rapporte une base de 10 points plus un bonus lié à la difficulté (jusqu'à 30).
-- Un résultat soumis reste en attente avant validation officielle par un administrateur.
-- Les profils distinguent les statistiques de pronostics des statistiques Rocket League.
-- Les matchs amicaux sont inclus dans le classement équipe tant qu'aucune catégorie dédiée n'est configurée.
+- Connexion et déconnexion via Discord.
+- Profils personnalisables et équipe favorite.
+- Création, vérification et gestion d'équipes.
+- Historique des rosters.
+- Matchs programmés, résultats soumis et validation officielle.
+- Classement officiel des équipes et classement ELO.
+- Messagerie privée entre équipes.
+- Amis, duels amicaux, commentaires, notifications et signalements.
+- Administration, modération et journal d'audit.
+- Personnalisation des équipes avec des points gagnés par les victoires officielles.
 
 ## Sécurité
 
@@ -64,8 +57,10 @@ Voir [docs/deployment.md](docs/deployment.md) pour le déploiement complet de Gi
 - OAuth Discord demande uniquement le scope `identify`.
 - Les signatures des interactions Discord sont vérifiées.
 - Les opérations sensibles vérifient la session et les permissions côté serveur.
-- Les résultats et les pronostics sont enregistrés en base ; le navigateur n'est jamais la source officielle.
+- Les résultats et les classements officiels sont enregistrés en base ; le navigateur n'est jamais la source officielle.
 
 ## État de validation
 
-Les fichiers JavaScript ont été contrôlés syntaxiquement et le manifeste PWA est valide. Le déploiement Cloudflare, les tests OAuth réels, le test des migrations sur une vraie D1, le bot Gateway et le rendu sur appareils réels restent à effectuer après configuration des comptes et des identifiants.
+La branche `community-only` est une branche de travail. Elle n'est pas considérée comme déployée ni prête pour la production tant que les contrôles de syntaxe, les tests API, les migrations D1, OAuth Discord, les permissions et le rendu sur appareils réels n'ont pas été vérifiés.
+
+Voir [docs/deployment.md](docs/deployment.md) pour le déploiement complet de GitHub Pages, D1, Workers et Discord.

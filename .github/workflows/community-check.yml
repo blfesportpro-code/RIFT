@@ -1,0 +1,28 @@
+name: Validate RIFT community edition
+
+on:
+  push:
+    branches: [community-only]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          find . -type f \( -name '*.js' -o -name '*.mjs' \) -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Validate PWA manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
+      - name: Test D1 migrations locally
+        working-directory: worker
+        run: npx --yes wrangler@4 d1 migrations apply rift-production --local --persist-to /tmp/rift-d1

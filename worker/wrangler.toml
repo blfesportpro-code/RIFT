@@ -13,5 +13,3 @@ SITE_ORIGIN = "https://blfesportpro-code.github.io"
 SITE_URL = "https://blfesportpro-code.github.io/RIFT/"
 OAUTH_REDIRECT_URI = "https://rift-api.enzo-reuziault-d60.workers.dev/auth/discord/callback"
 
-[triggers]
-crons = ["0 0 * * 1"]

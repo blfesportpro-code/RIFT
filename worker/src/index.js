@@ -95,21 +95,25 @@ async function discordFetch(path,options={}) {
 }
 async function authStart(request,env) {
   if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.SESSION_SECRET) return json({error:"oauth_not_configured"},503);
-  const state=b64(crypto.getRandomValues(new Uint8Array(24)));
-  const signed=await sign(JSON.stringify({state,exp:now()+600000}),env.SESSION_SECRET);
+  const state=b64(crypto.getRandomValues(new Uint8Array(32)));
+  const digest=await crypto.subtle.digest("SHA-256",enc.encode(state));
+  const stateHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  await env.DB.prepare("INSERT INTO oauth_states(state_hash,expires_at) VALUES(?,?)").bind(stateHash,now()+600000).run();
   const url=new URL("https://discord.com/oauth2/authorize");
   url.searchParams.set("client_id",env.DISCORD_CLIENT_ID);
   url.searchParams.set("redirect_uri",env.OAUTH_REDIRECT_URI);
   url.searchParams.set("response_type","code");
   url.searchParams.set("scope","identify");
   url.searchParams.set("state",state);
-  return new Response(null,{status:302,headers:{location:url.toString(),"set-cookie":cookieHeader("rift_oauth_state",signed,600,"None"),"cache-control":"no-store"}});
+  return new Response(null,{status:302,headers:{location:url.toString(),"cache-control":"no-store"}});
 }
 async function authCallback(request,env) {
   const u=new URL(request.url),code=u.searchParams.get("code"),state=u.searchParams.get("state");
-  const saved=await unsign(cookie(request,"rift_oauth_state"),env.SESSION_SECRET||"");
-  let expected;try{expected=JSON.parse(saved||"null")}catch{}
-  if(!code||!expected||expected.exp<now()||expected.state!==state) return json({error:"invalid_oauth_state"},400);
+  if(!code||!state||state.length>128) return json({error:"invalid_oauth_state"},400);
+  const digest=await crypto.subtle.digest("SHA-256",enc.encode(state));
+  const stateHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  const validState=await env.DB.prepare("DELETE FROM oauth_states WHERE state_hash=? AND expires_at>? RETURNING state_hash").bind(stateHash,now()).first();
+  if(!validState) return json({error:"invalid_oauth_state"},400);
   const tokenRes=await discordFetch("/oauth2/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,client_secret:env.DISCORD_CLIENT_SECRET,grant_type:"authorization_code",code,redirect_uri:env.OAUTH_REDIRECT_URI})});
   if(!tokenRes.ok) return json({error:"discord_token_exchange_failed"},502);
   const token=await tokenRes.json();
@@ -120,8 +124,8 @@ async function authCallback(request,env) {
   await env.DB.prepare("INSERT INTO users(id,discord_id,username,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET username=excluded.username,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at").bind(uid,me.id,me.global_name||me.username,avatar,timestamp,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_progress(user_id,updated_at) VALUES(?,?)").bind(uid,timestamp).run();
   await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(uid,"community-member",timestamp).run();
-  const handoff=crypto.randomUUID()+crypto.randomUUID(),digest=await crypto.subtle.digest("SHA-256",enc.encode(handoff));
-  const handoffHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  const handoff=crypto.randomUUID()+crypto.randomUUID(),handoffDigest=await crypto.subtle.digest("SHA-256",enc.encode(handoff));
+  const handoffHash=Array.from(new Uint8Array(handoffDigest),b=>b.toString(16).padStart(2,"0")).join("");
   await env.DB.prepare("INSERT INTO auth_handoffs(code_hash,user_id,expires_at) VALUES(?,?,?)").bind(handoffHash,uid,timestamp+60000).run();
   const siteBase=env.SITE_URL||env.SITE_ORIGIN,siteUrl=siteBase.endsWith("/")?siteBase.slice(0,-1):siteBase;
   const headers=new Headers({location:siteUrl+"/#rift_code="+encodeURIComponent(handoff),"cache-control":"no-store","referrer-policy":"no-referrer"});
@@ -233,6 +237,18 @@ async function discordInteraction(request,env) {
 }
 async function api(request,env,url) {
   const method=request.method,path=url.pathname;
+  // RIFT community edition: prediction and prediction-funded reward routes are disabled.
+  if(
+    path==="/api/rankings/predictors" ||
+    path==="/api/shop" ||
+    path==="/api/me/predictions" ||
+    path==="/api/me/progression" ||
+    path==="/api/me/shop/purchase" ||
+    path==="/api/me/shop/equip" ||
+    /^\/api\/me\/challenges\/[^/]+\/claim$/.test(path) ||
+    /^\/api\/matches\/[^/]+\/prediction$/.test(path) ||
+    /^\/api\/users\/[^/]+\/public-profile$/.test(path)
+  ) return json({error:"feature_disabled",message:"Cette fonctionnalité n'est pas disponible dans RIFT Communauté."},410);
   if(method==="POST"&&path==="/api/auth/exchange"){
     const data=await body(request,2048),handoff=typeof data.code==="string"?data.code:"";
     if(!/^[0-9a-f-]{72}$/.test(handoff))return json({error:"invalid_or_expired_login_code"},401);
@@ -263,14 +279,15 @@ async function api(request,env,url) {
   if(method==="GET"&&path==="/api/health") return json({ok:true,service:"rift-api",time:now()});
   if(method==="GET"&&path==="/api/search"){
     const q=(url.searchParams.get("q")||"").trim().replace(/[%_]/g,"").slice(0,60);if(q.length<2)return json({teams:[],matches:[],news:[]});const like="%"+q+"%";
-    const [teams,matches,news]=await Promise.all([
+    const [teams,matches,news,members]=await Promise.all([
       env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE verification_status='verified' AND name LIKE ? LIMIT 8").bind(like).all(),
       env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.status IN ('scheduled','live') AND (a.name LIKE ? OR b.name LIKE ? OR m.event_name LIKE ?) ORDER BY m.scheduled_at LIMIT 8").bind(like,like,like).all(),
-      env.DB.prepare("SELECT id,title,summary FROM news WHERE published=1 AND (title LIKE ? OR summary LIKE ?) ORDER BY published_at DESC LIMIT 5").bind(like,like).all()
-    ]);return json({teams:teams.results,matches:matches.results,news:news.results});
+      env.DB.prepare("SELECT id,title,summary FROM news WHERE published=1 AND (title LIKE ? OR summary LIKE ?) ORDER BY published_at DESC LIMIT 5").bind(like,like).all(),
+      env.DB.prepare("SELECT id,username,display_name,avatar_url FROM users WHERE is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%' AND (username LIKE ? OR display_name LIKE ?) ORDER BY COALESCE(display_name,username) LIMIT 8").bind(like,like).all()
+    ]);return json({teams:teams.results,matches:matches.results,news:news.results,members:members.results});
   }
   if(method==="GET"&&path==="/api/matches") {
-    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id) AS prediction_count,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_a_id) AS team_a_picks,(SELECT COUNT(*) FROM predictions p WHERE p.match_id=m.id AND p.predicted_team_id=m.team_b_id) AS team_b_picks FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
     return json({matches:rows.results});
   }
   if(method==="GET"&&path==="/api/teams") {
@@ -294,36 +311,21 @@ async function api(request,env,url) {
     const rows=await env.DB.prepare("SELECT t.id,t.name,t.logo_url,COALESCE(SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 3 ELSE 0 END),0) AS points,COUNT(r.id) AS played,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score>r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score>r.team_a_score)) THEN 1 ELSE 0 END) AS wins,SUM(CASE WHEN r.status='official' AND ((m.team_a_id=t.id AND r.team_a_score<r.team_b_score) OR (m.team_b_id=t.id AND r.team_b_score<r.team_a_score)) THEN 1 ELSE 0 END) AS losses,SUM(CASE WHEN r.status='official' THEN CASE WHEN m.team_a_id=t.id THEN r.team_a_score-r.team_b_score ELSE r.team_b_score-r.team_a_score END ELSE 0 END) AS diff,COALESCE((SELECT rating_after FROM team_rating_history th WHERE th.team_id=t.id ORDER BY created_at DESC LIMIT 1),1500) AS elo FROM teams t LEFT JOIN matches m ON (m.team_a_id=t.id OR m.team_b_id=t.id) LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE t.verification_status='verified' AND (m.scheduled_at IS NULL OR m.scheduled_at>=?) GROUP BY t.id ORDER BY points DESC,played DESC").bind(since).all();
     return json({teams:rows.results,period:period==="month"?"month":"all"});
   }
-  if(method==="GET"&&path==="/api/rankings/predictors") {
-    const period=url.searchParams.get("period"),since=period==="month"?new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).getTime():0;
-    const rows=await env.DB.prepare("SELECT u.id,u.username,u.avatar_url,COALESCE(SUM(CASE WHEN a.awarded_at>=? THEN a.points_awarded ELSE 0 END),0) AS points,COUNT(DISTINCT CASE WHEN pr.created_at>=? THEN pr.id END) AS predictions,COUNT(DISTINCT CASE WHEN a.awarded_at>=? THEN pr.id END) AS scored FROM users u LEFT JOIN predictions pr ON pr.user_id=u.id LEFT JOIN prediction_awards a ON a.prediction_id=pr.id GROUP BY u.id ORDER BY points DESC LIMIT 100").bind(since,since,since).all();
-    return json({users:rows.results,period:period==="month"?"month":"all"});
+  const publicMember=path.match(/^\/api\/members\/([^/]+)$/);
+  if(method==="GET"&&publicMember){
+    const member=await env.DB.prepare("SELECT id,username,display_name,bio,favorite_team_id,avatar_url FROM users WHERE id=? AND is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%'").bind(decodeURIComponent(publicMember[1])).first();
+    if(!member)return json({error:"member_not_found"},404);
+    const [favorite,teams]=await Promise.all([
+      member.favorite_team_id?env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE id=? AND verification_status='verified'").bind(member.favorite_team_id).first():Promise.resolve(null),
+      env.DB.prepare("SELECT t.id,t.name,t.logo_url,tm.role FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.user_id=? AND tm.left_at IS NULL AND t.verification_status='verified' ORDER BY t.name").bind(member.id).all()
+    ]);
+    return json({member:{id:member.id,username:member.username,display_name:member.display_name,bio:member.bio,avatar_url:member.avatar_url,favorite_team:favorite,teams:teams.results}});
   }
-  const publicProfile=path.match(/^\/api\/users\/([^/]+)\/public-profile$/);
-  if(method==="GET"&&publicProfile){const profile=await env.DB.prepare("SELECT id,username,display_name,avatar_url FROM users WHERE id=? AND is_suspended=0").bind(publicProfile[1]).first();if(!profile)return json({error:"profile_not_found"},404);const progress=await env.DB.prepare("SELECT level,prediction_points FROM user_progress WHERE user_id=?").bind(profile.id).first();const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(profile.id).first();return json({profile,progress,stats});}
   const user=await session(request,env);
-  if(method==="GET"&&path==="/api/me") { if(!user||user.is_suspended)return json({user:null,suspended:!!user?.is_suspended}); const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first(); const stats=await env.DB.prepare("SELECT COUNT(*) AS predictions,COALESCE(SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END),0) AS correct,COALESCE(ROUND(100.0*SUM(CASE WHEN a.points_awarded>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1),0) AS success_rate FROM predictions p LEFT JOIN prediction_awards a ON a.prediction_id=p.id WHERE p.user_id=?").bind(user.id).first(); const safeUser={id:user.id,username:user.username,display_name:user.display_name,bio:user.bio,favorite_team_id:user.favorite_team_id,avatar_url:user.avatar_url}; return json({user:safeUser,progress,stats,is_admin:isAdmin(user,env)}); }
+  if(method==="GET"&&path==="/api/me") { if(!user||user.is_suspended)return json({user:null,suspended:!!user?.is_suspended}); const safeUser={id:user.id,username:user.username,display_name:user.display_name,bio:user.bio,favorite_team_id:user.favorite_team_id,avatar_url:user.avatar_url}; return json({user:safeUser,is_admin:isAdmin(user,env)}); }
   if(method==="POST"&&path==="/api/auth/logout") return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"});
   if(method==="DELETE"&&path==="/api/me"){requireUser(user);const timestamp=now();await env.DB.batch([env.DB.prepare("DELETE FROM predictions WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM friendships WHERE requester_id=? OR addressee_id=?").bind(user.id,user.id),env.DB.prepare("DELETE FROM duels WHERE challenger_id=? OR opponent_id=?").bind(user.id,user.id),env.DB.prepare("DELETE FROM comments WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM notifications WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_badges WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_inventory WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_challenges WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM user_progress WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM admin_roles WHERE user_id=?").bind(user.id),env.DB.prepare("DELETE FROM roster_version_members WHERE user_id=?").bind(user.id),env.DB.prepare("UPDATE team_memberships SET left_at=? WHERE user_id=? AND left_at IS NULL").bind(timestamp,user.id),env.DB.prepare("UPDATE match_results SET submitted_by_user_id=NULL WHERE submitted_by_user_id=?").bind(user.id),env.DB.prepare("UPDATE match_results SET verified_by_user_id=NULL WHERE verified_by_user_id=?").bind(user.id),env.DB.prepare("UPDATE audit_log SET actor_user_id=NULL WHERE actor_user_id=?").bind(user.id),env.DB.prepare("UPDATE users SET discord_id='deleted:'||id,username='Compte supprimé',display_name=NULL,bio=NULL,avatar_url=NULL,favorite_team_id=NULL,is_suspended=1,updated_at=? WHERE id=?").bind(timestamp,user.id)]);return json({ok:true},200,{"set-cookie":"rift_session=; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=0"});}
   if(method==="PATCH"&&path==="/api/me/profile"){requireUser(user);const data=await body(request);const display=typeof data.display_name==="string"?data.display_name.trim().slice(0,32):"";const bio=typeof data.bio==="string"?data.bio.trim().slice(0,160):"";let favorite=null;if(data.favorite_team_id){favorite=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(data.favorite_team_id).first();if(!favorite)return json({error:"favorite_team_not_found"},400);}await env.DB.prepare("UPDATE users SET display_name=?,bio=?,favorite_team_id=?,updated_at=? WHERE id=?").bind(display||null,bio||null,favorite?.id||null,now(),user.id).run();return json({ok:true});}
-  if(method==="GET"&&path==="/api/me/predictions") {requireUser(user);const rows=await env.DB.prepare("SELECT p.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name,pa.points_awarded,pa.difficulty_factor,r.team_a_score,r.team_b_score,r.status AS result_status FROM predictions p JOIN matches m ON m.id=p.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN prediction_awards pa ON pa.prediction_id=p.id LEFT JOIN match_results r ON r.match_id=m.id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(user.id).all();return json({predictions:rows.results});}
-  const pred=path.match(/^\/api\/matches\/([^/]+)\/prediction$/);
-  if(method==="PUT"&&pred) {
-    requireUser(user);const data=await body(request),match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(pred[1]).first();
-    if(!match||match.status!=="scheduled"||match.scheduled_at<=now())return json({error:"predictions_closed"},409);
-    if(![match.team_a_id,match.team_b_id].includes(data.team_id))return json({error:"invalid_team"},400);
-    const timestamp=now();
-    await env.DB.prepare("INSERT INTO predictions(id,match_id,user_id,predicted_team_id,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(match_id,user_id) DO UPDATE SET predicted_team_id=excluded.predicted_team_id,updated_at=excluded.updated_at WHERE (SELECT scheduled_at FROM matches WHERE id=excluded.match_id)>? AND (SELECT status FROM matches WHERE id=excluded.match_id)='scheduled'").bind(id(),match.id,user.id,data.team_id,timestamp,timestamp,timestamp).run();
-    const weekly=await env.DB.prepare("SELECT id,challenge_type,starts_at FROM challenges WHERE active=1 AND starts_at<=? AND ends_at>? AND challenge_type='predictions'").bind(timestamp,timestamp).all();
-    for(const challenge of weekly.results){
-      const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM predictions WHERE user_id=? AND created_at>=?").bind(user.id,challenge.starts_at||0).first();
-      await env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(user.id,challenge.id,count.n).run();
-    }
-    await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(user.id,"first-pick",timestamp).run();
-    const saved=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=? AND user_id=?").bind(match.id,user.id).first();
-    if(!saved||saved.predicted_team_id!==data.team_id)return json({error:"predictions_closed"},409);
-    return json({prediction:saved});
-  }
   if(method==="POST"&&path==="/api/teams") {
     requireUser(user);const data=await body(request);if(typeof data.name!=="string"||data.name.trim().length<2||data.name.length>60)return json({error:"invalid_team_name"},400);
     const teamId=id(),timestamp=now(),slug=data.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
@@ -482,29 +484,11 @@ async function api(request,env,url) {
   const comments=path.match(/^\/api\/(matches|teams|news)\/([^/]+)\/comments$/);
   if(method==="GET"&&comments){const rows=await env.DB.prepare("SELECT c.id,c.body,c.created_at,u.username,u.avatar_url FROM comments c JOIN users u ON u.id=c.user_id WHERE c.target_type=? AND c.target_id=? AND c.deleted_at IS NULL ORDER BY c.created_at DESC LIMIT 100").bind(({matches:"match",teams:"team",news:"news"})[comments[1]],comments[2]).all();return json({comments:rows.results});}
   if(method==="POST"&&comments){requireUser(user);const data=await body(request);if(typeof data.body!=="string"||data.body.trim().length<1||data.body.length>1000)return json({error:"invalid_comment"},400);const timestamp=now(),recent=await env.DB.prepare("SELECT created_at FROM comments WHERE user_id=? ORDER BY created_at DESC LIMIT 1").bind(user.id).first();if(recent&&timestamp-recent.created_at<10000)return json({error:"comment_rate_limited",retry_after_ms:10000-(timestamp-recent.created_at)},429);await env.DB.prepare("INSERT INTO comments(id,user_id,target_type,target_id,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,({matches:"match",teams:"team",news:"news"})[comments[1]],comments[2],data.body.trim(),timestamp,timestamp).run();return json({ok:true},201);}
-  const claim=path.match(/^\/api\/me\/challenges\/([^/]+)\/claim$/);
-  if(method==="POST"&&claim){requireUser(user);const challenge=await env.DB.prepare("SELECT c.*,uc.progress,uc.claimed_at FROM challenges c JOIN user_challenges uc ON uc.challenge_id=c.id WHERE c.id=? AND uc.user_id=?").bind(claim[1],user.id).first();if(!challenge||challenge.progress<challenge.target_value||challenge.claimed_at)return json({error:"challenge_not_claimable"},409);const timestamp=now(),claimed=await env.DB.batch([env.DB.prepare("UPDATE user_challenges SET claimed_at=? WHERE challenge_id=? AND user_id=? AND claimed_at IS NULL AND progress>=?").bind(timestamp,claim[1],user.id,challenge.target_value),env.DB.prepare("UPDATE user_progress SET xp=xp+?,prediction_points=prediction_points+?,updated_at=? WHERE user_id=? AND changes()=1").bind(challenge.reward_xp,challenge.reward_points,timestamp,user.id)]);if(!claimed[0]?.meta?.changes)return json({error:"challenge_already_claimed"},409);return json({ok:true});}
   if(method==="GET"&&path==="/api/news"){const rows=await env.DB.prepare("SELECT id,title,summary,published_at FROM news WHERE published=1 ORDER BY published_at DESC LIMIT 50").all();return json({news:rows.results});}
-  if(method==="GET"&&path==="/api/shop"){const rows=await env.DB.prepare("SELECT * FROM profile_items WHERE active=1 ORDER BY cost_points").all();return json({items:rows.results});}
   if(method==="GET"&&path==="/api/me/friends"){requireUser(user);const rows=await env.DB.prepare("SELECT u.id,u.username,u.avatar_url,f.status,f.requester_id FROM friendships f JOIN users u ON u.id=CASE WHEN f.requester_id=? THEN f.addressee_id ELSE f.requester_id END WHERE f.requester_id=? OR f.addressee_id=? ORDER BY f.updated_at DESC LIMIT 100").bind(user.id,user.id,user.id).all();return json({friends:rows.results});}
   if(method==="GET"&&path==="/api/me/duels"){requireUser(user);const rows=await env.DB.prepare("SELECT d.*,a.username AS challenger,b.username AS opponent FROM duels d JOIN users a ON a.id=d.challenger_id JOIN users b ON b.id=d.opponent_id WHERE d.challenger_id=? OR d.opponent_id=? ORDER BY d.created_at DESC LIMIT 50").bind(user.id,user.id).all();return json({duels:rows.results});}
   if(method==="POST"&&path==="/api/me/duels"){requireUser(user);const data=await body(request),opponent=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(data.opponent_id).first();if(!opponent||opponent.id===user.id)return json({error:"invalid_opponent"},400);const friend=await env.DB.prepare("SELECT 1 FROM friendships WHERE status='accepted' AND ((requester_id=? AND addressee_id=?) OR (requester_id=? AND addressee_id=?))").bind(user.id,opponent.id,opponent.id,user.id).first();if(!friend)return json({error:"friendship_required"},403);const duelId=id(),timestamp=now();await env.DB.prepare("INSERT INTO duels(id,challenger_id,opponent_id,match_id,created_at,updated_at) VALUES(?,?,?,NULL,?,?)").bind(duelId,user.id,opponent.id,timestamp,timestamp).run();await env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),opponent.id,"duel_request","Nouveau défi RIFT",user.username+" te défie.",timestamp).run();return json({ok:true,id:duelId},201);}
   if(method==="POST"&&path==="/api/me/duels/accept"){requireUser(user);const data=await body(request);const result=await env.DB.prepare("UPDATE duels SET status='accepted',updated_at=? WHERE id=? AND opponent_id=? AND status='pending'").bind(now(),data.duel_id,user.id).run();return json({ok:result.meta.changes>0});}
-   if(method==="POST"&&path==="/api/me/shop/purchase"){
-     requireUser(user);const data=await body(request),item=await env.DB.prepare("SELECT id,cost_points FROM profile_items WHERE id=? AND active=1").bind(data.item_id).first();
-     if(!item)return json({error:"shop_item_not_found"},404);
-     const existing=await env.DB.prepare("SELECT 1 FROM user_inventory WHERE user_id=? AND item_id=?").bind(user.id,item.id).first();
-     if(existing)return json({error:"item_already_owned"},409);
-     const timestamp=now();
-     const results=await env.DB.batch([
-       env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points-?,updated_at=? WHERE user_id=? AND prediction_points>=? AND NOT EXISTS(SELECT 1 FROM user_inventory WHERE user_id=? AND item_id=?)").bind(item.cost_points,timestamp,user.id,item.cost_points,user.id,item.id),
-       env.DB.prepare("INSERT OR IGNORE INTO user_inventory(user_id,item_id,purchased_at) SELECT ?,?,? WHERE changes()=1").bind(user.id,item.id,timestamp)
-     ]);
-     if(!results[1]?.meta?.changes)return json({error:"insufficient_points_or_item_already_owned"},409);
-     return json({ok:true,item_id:item.id,remaining_points:(await env.DB.prepare("SELECT prediction_points FROM user_progress WHERE user_id=?").bind(user.id).first())?.prediction_points??0});
-   }
-  if(method==="POST"&&path==="/api/me/shop/equip"){requireUser(user);const data=await body(request),item=await env.DB.prepare("SELECT i.id,i.item_type FROM profile_items i JOIN user_inventory ui ON ui.item_id=i.id WHERE i.id=? AND ui.user_id=? AND i.active=1").bind(data.item_id,user.id).first();if(!item)return json({error:"item_not_owned"},404);await env.DB.batch([env.DB.prepare("UPDATE user_inventory SET equipped_at=NULL WHERE user_id=? AND item_id IN (SELECT id FROM profile_items WHERE item_type=?)").bind(user.id,item.item_type),env.DB.prepare("UPDATE user_inventory SET equipped_at=? WHERE user_id=? AND item_id=?").bind(now(),user.id,item.id)]);return json({ok:true});}
-  if(method==="GET"&&path==="/api/me/progression"){requireUser(user);const progress=await env.DB.prepare("SELECT * FROM user_progress WHERE user_id=?").bind(user.id).first();const badges=await env.DB.prepare("SELECT b.*,ub.earned_at FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=?").bind(user.id).all();const inventory=await env.DB.prepare("SELECT i.*,ui.purchased_at,ui.equipped_at FROM user_inventory ui JOIN profile_items i ON i.id=ui.item_id WHERE ui.user_id=?").bind(user.id).all();const challenges=await env.DB.prepare("SELECT c.*,uc.progress,uc.completed_at,uc.claimed_at FROM challenges c LEFT JOIN user_challenges uc ON uc.challenge_id=c.id AND uc.user_id=? WHERE c.active=1 AND c.ends_at>? ORDER BY c.ends_at").bind(user.id,now()).all();return json({progress,badges:badges.results,inventory:inventory.results,challenges:challenges.results});}
    if(method==="POST"&&path==="/api/me/reports"){requireUser(user);const data=await body(request),reason=typeof data.reason==="string"?data.reason.trim():"";if(!["match","team","news","comment","user"].includes(data.target_type)||typeof data.target_id!=="string"||!data.target_id.trim()||!reason||reason.length>500)return json({error:"invalid_report"},400);const timestamp=now(),recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE reporter_user_id=? AND created_at>?").bind(user.id,timestamp-60*60*1000).first();if(recent.n>=5)return json({error:"report_rate_limited"},429);const duplicate=await env.DB.prepare("SELECT id FROM reports WHERE reporter_user_id=? AND target_type=? AND target_id=? AND status='open'").bind(user.id,data.target_type,data.target_id).first();if(duplicate)return json({error:"report_already_open"},409);await env.DB.prepare("INSERT INTO reports(id,reporter_user_id,target_type,target_id,reason,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,data.target_type,data.target_id,reason,timestamp).run();return json({ok:true},201);}
   if(path.startsWith("/api/admin/")) {
     requireUser(user);if(!isAdmin(user,env))return json({error:"admin_required"},403);
@@ -525,10 +509,6 @@ async function api(request,env,url) {
       if(!res)return json({error:"result_not_found"},404);
       const timestamp=now();
       const winner=res.team_a_score>res.team_b_score?res.team_a_id:res.team_b_id;
-      const picks=await env.DB.prepare("SELECT * FROM predictions WHERE match_id=?").bind(res.match_id).all();
-      const correct=picks.results.filter(p=>p.predicted_team_id===winner);
-      const difficulty=picks.results.length?1-correct.length/picks.results.length:0;
-      const points=Math.round(10+20*difficulty);
       const ratingA=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_a_id).first();
       const ratingB=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
       const aWon=res.team_a_score>res.team_b_score,expectedA=1/(1+Math.pow(10,(ratingB.rating-ratingA.rating)/400));
@@ -545,21 +525,9 @@ async function api(request,env,url) {
         env.DB.prepare("INSERT OR IGNORE INTO team_point_awards(team_id,match_id,points_awarded,awarded_at) VALUES(?,?,10,?)").bind(winner,res.match_id,timestamp),
         env.DB.prepare("UPDATE teams SET team_points=team_points+10 WHERE id=? AND changes()=1").bind(winner)
       ]);
-      for(const pick of correct){
-        const inserted=await env.DB.batch([
-          env.DB.prepare("INSERT OR IGNORE INTO prediction_awards(id,prediction_id,user_id,match_id,points_awarded,difficulty_factor,awarded_at) VALUES(?,?,?,?,?,?,?)").bind(id(),pick.id,pick.user_id,res.match_id,points,difficulty,timestamp),
-          env.DB.prepare("UPDATE user_progress SET prediction_points=prediction_points+?,xp=xp+100,level=MIN(100,1+CAST((xp+100)/100 AS INTEGER)),updated_at=? WHERE user_id=? AND changes()=1").bind(points,timestamp,pick.user_id)
-        ]);
-        if(inserted[0]?.meta?.changes){
-          await env.DB.prepare("INSERT INTO notifications(id,user_id,kind,title,body,created_at) VALUES(?,?,?,?,?,?)").bind(id(),pick.user_id,"prediction_correct","Bon pronostic !","Ton pronostic est correct : +"+points+" points virtuels.",timestamp).run();
-          const streak=await env.DB.prepare("SELECT COUNT(*) AS n FROM (SELECT CASE WHEN pa.id IS NOT NULL THEN 1 ELSE 0 END AS correct FROM predictions p LEFT JOIN prediction_awards pa ON pa.prediction_id=p.id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 5) WHERE correct=1").bind(pick.user_id).first();if(streak.n===5)await env.DB.prepare("INSERT OR IGNORE INTO user_badges(user_id,badge_id,earned_at) VALUES(?,?,?)").bind(pick.user_id,"perfect-five",timestamp).run();
-          const weeklyCorrect=await env.DB.prepare("SELECT id,starts_at FROM challenges WHERE active=1 AND challenge_type='correct_predictions' AND starts_at<=? AND ends_at>?").bind(timestamp,timestamp).all();
-          for(const challenge of weeklyCorrect.results){const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM prediction_awards WHERE user_id=? AND awarded_at>=?").bind(pick.user_id,challenge.starts_at).first();await env.DB.prepare("INSERT INTO user_challenges(user_id,challenge_id,progress) VALUES(?,?,?) ON CONFLICT(user_id,challenge_id) DO UPDATE SET progress=excluded.progress").bind(pick.user_id,challenge.id,count.n).run();}
-        }
-      }
       await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
-      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et points de pronostics mis à jour.");
-      return json({ok:true,correct_predictions:correct.length,points_each:points,difficulty_factor:difficulty,elo:{team_a:nextA,team_b:nextB}});
+      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et ELO mis à jour.");
+      return json({ok:true,elo:{team_a:nextA,team_b:nextB}});
     }
     const suspend=path.match(/^\/api\/admin\/users\/([^/]+)\/suspend$/);
     if(method==="POST"&&suspend){const data=await body(request);if(typeof data.suspended!=="boolean")return json({error:"invalid_suspension_status"},400);if(suspend[1]===user.id&&data.suspended)return json({error:"cannot_suspend_self"},409);const value=data.suspended?1:0,timestamp=now(),updated=await env.DB.prepare("UPDATE users SET is_suspended=?,updated_at=? WHERE id=? AND is_suspended<>?").bind(value,timestamp,suspend[1],value).run();if(!updated.meta.changes)return json({error:"user_not_found_or_status_unchanged"},404);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,value?"suspend_user":"unsuspend_user","user",suspend[1],timestamp).run();return json({ok:true,suspended:!!value});}
@@ -574,14 +542,7 @@ async function api(request,env,url) {
   return json({error:"not_found"},404);
 }
 export default {
- async scheduled(controller,env,ctx){
-  const date=new Date(controller.scheduledTime||now()),day=(date.getUTCDay()+6)%7;
-  const start=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-day*86400000,end=start+7*86400000;
-  await env.DB.batch([
-    env.DB.prepare("INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind("weekly-5-picks-"+start,"Pronostiqueur actif","Réalise cinq pronostics cette semaine.","predictions",5,100,20,start,end),
-    env.DB.prepare("INSERT OR IGNORE INTO challenges(id,title,description,challenge_type,target_value,reward_xp,reward_points,starts_at,ends_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind("weekly-3-correct-"+start,"Dans le mille","Réussis trois pronostics cette semaine.","correct_predictions",3,150,30,start,end)
-  ]);
- },
+ async scheduled(){ /* No prediction challenges in the community edition. */ },
  async fetch(request,env) {
   const url=new URL(request.url),origin=cors(request,env)||{};
   if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
