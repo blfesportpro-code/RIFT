@@ -57,3 +57,31 @@ footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .search-result:hover{background:var(--panel-soft,rgba(127,127,127,.12))}
 .search-result small{color:var(--muted);font-size:10px;text-transform:uppercase}
 .search-result b{font-size:13px}
+
+
+/* Team profile */
+.team-profile-banner{position:relative;overflow:hidden;border:1px solid color-mix(in srgb,var(--team-accent) 45%,var(--line));border-radius:12px;padding:20px;background:radial-gradient(ellipse at 88% 20%,color-mix(in srgb,var(--team-accent) 30%,transparent),transparent 55%),linear-gradient(125deg,var(--panel2),var(--panel));}
+.team-profile-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.team-profile-identity{display:flex;align-items:center;gap:16px;margin:22px 0 18px}
+.team-profile-logo{width:76px;height:76px;object-fit:contain;border-radius:17px;border:2px solid var(--team-accent);background:var(--panel);padding:5px}
+.team-profile-placeholder{display:grid;place-items:center;color:var(--team-accent);font:900 28px 'Barlow Condensed'}
+.team-profile-identity h2{font:900 36px/.95 'Barlow Condensed';margin:0}
+.team-profile-identity p{font-size:10px;color:var(--muted);margin:7px 0 0}
+.team-profile-cosmetics{display:flex;gap:8px;flex-wrap:wrap}
+.team-cosmetic{display:flex;flex-direction:column;gap:3px;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:105px}
+.team-cosmetic b{font-size:9px}.team-cosmetic small{font-size:8px;color:var(--muted)}
+.team-cosmetic.badge{border-color:color-mix(in srgb,var(--team-accent) 55%,var(--line))}
+.team-cosmetic.banner{background:color-mix(in srgb,var(--team-accent) 12%,var(--panel))}
+.team-profile-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:13px 0}
+.team-profile-stats>div{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:13px}
+.team-profile-stats b{display:block;font:800 22px 'Barlow Condensed'}
+.team-profile-stats small{display:block;color:var(--muted);font-size:8px;letter-spacing:.7px;margin-top:4px}
+.team-profile-section{padding:15px 0;border-top:1px solid var(--line)}
+.team-profile-members{display:flex;gap:10px;flex-wrap:wrap}
+.team-profile-member{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:150px}
+.team-profile-member img,.team-member-avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;background:var(--team-accent,var(--accent));display:grid;place-items:center;color:white;font-weight:800}
+.team-profile-member b,.team-profile-member small{display:block;font-size:9px}.team-profile-member small{font-size:8px;color:var(--muted);margin-top:3px}
+.team-profile-roster{display:flex;gap:7px;flex-wrap:wrap}
+body.light .team-profile-banner{background:radial-gradient(ellipse at 88% 20%,color-mix(in srgb,var(--team-accent) 17%,transparent),transparent 55%),linear-gradient(125deg,#fff,#f4f3fa)}
+body.light .team-cosmetic,body.light .team-profile-member{background:#fff}
+@media(max-width:600px){.team-profile-stats{grid-template-columns:repeat(2,1fr)}.team-profile-identity h2{font-size:30px}.team-profile-logo{width:62px;height:62px}}
