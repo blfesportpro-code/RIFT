@@ -8,13 +8,13 @@ RIFT est une plateforme communautaire Rocket League indépendante : équipes, ro
 
 Le dépôt contient maintenant :
 - Le frontend responsive avec navigation, recherche d'équipes, thèmes clair/sombre et vues dédiées.
-- Un client API capable de remplacer les données de démonstration par les données serveur.
+- Un client API connecté aux données RIFT réelles ; aucune équipe ou rencontre fictive n'est affichée.
 - Un Worker Cloudflare avec OAuth Discord, endpoints API, interactions Discord, gestion des équipes, matchs, pronostics, classements, communauté et administration.
 - Les migrations D1/SQLite, le contrat API, les commandes Discord et les procédures de déploiement.
 - Une base PWA avec manifeste, icône et cache hors ligne.
 - Un workflow GitHub Actions pour contrôler le code et publier GitHub Pages.
 
-**Le code d'intégration est préparé, mais les services ne sont pas encore déployés dans les comptes Cloudflare et Discord.** Tant que `config.js` contient l'URL de remplacement, le site utilise ses données de démonstration. Après configuration, il bascule vers l'API.
+**Le site n'utilise plus de données de démonstration.** Il affiche uniquement les informations renvoyées par l'API. La base D1 doit encore recevoir les migrations avant que les fonctions dépendantes des données puissent fonctionner en production.
 
 ## Architecture
 
@@ -50,7 +50,8 @@ Voir [docs/deployment.md](docs/deployment.md) pour le déploiement complet de Gi
 - Le classement officiel attribue 3 points par victoire.
 - Le classement ELO est séparé, démarre à 1500 et utilise un coefficient K de 32.
 - Un pronostic est verrouillé à l'heure exacte du match, vérifiée côté serveur.
-- Les points de pronostic sont virtuels, sans argent, dépôt, paiement ni retrait.
+- Les points de pronostic et de boutique sont virtuels, sans argent, dépôt, paiement ni retrait.
+- Une victoire d'équipe officiellement validée rapporte 10 points de boutique, attribués une seule fois par match.
 - Un pronostic correct rapporte une base de 10 points plus un bonus lié à la difficulté (jusqu'à 30).
 - Un résultat soumis reste en attente avant validation officielle par un administrateur.
 - Les profils distinguent les statistiques de pronostics des statistiques Rocket League.
