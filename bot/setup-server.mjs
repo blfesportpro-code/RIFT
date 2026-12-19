@@ -110,7 +110,7 @@ async function ensureTextChannel(guild, name, parentId) {
     const marker = "<!-- RIFT_GUIDE:" + name + " -->";
     const recent = await channel.messages.fetch({ limit: 30 });
     if (!recent.some(message => message.author.id === client.user.id && message.content.includes(marker))) {
-      const posted = await channel.send(marker + "\\n" + guide);
+      const posted = await channel.send(marker + "\n" + guide);
       await posted.pin().catch(() => {});
     }
   }
