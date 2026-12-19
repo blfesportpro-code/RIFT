@@ -95,21 +95,25 @@ async function discordFetch(path,options={}) {
 }
 async function authStart(request,env) {
   if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.SESSION_SECRET) return json({error:"oauth_not_configured"},503);
-  const state=b64(crypto.getRandomValues(new Uint8Array(24)));
-  const signed=await sign(JSON.stringify({state,exp:now()+600000}),env.SESSION_SECRET);
+  const state=b64(crypto.getRandomValues(new Uint8Array(32)));
+  const digest=await crypto.subtle.digest("SHA-256",enc.encode(state));
+  const stateHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  await env.DB.prepare("INSERT INTO oauth_states(state_hash,expires_at) VALUES(?,?)").bind(stateHash,now()+600000).run();
   const url=new URL("https://discord.com/oauth2/authorize");
   url.searchParams.set("client_id",env.DISCORD_CLIENT_ID);
   url.searchParams.set("redirect_uri",env.OAUTH_REDIRECT_URI);
   url.searchParams.set("response_type","code");
   url.searchParams.set("scope","identify");
   url.searchParams.set("state",state);
-  return new Response(null,{status:302,headers:{location:url.toString(),"set-cookie":cookieHeader("rift_oauth_state",signed,600,"None"),"cache-control":"no-store"}});
+  return new Response(null,{status:302,headers:{location:url.toString(),"cache-control":"no-store"}});
 }
 async function authCallback(request,env) {
   const u=new URL(request.url),code=u.searchParams.get("code"),state=u.searchParams.get("state");
-  const saved=await unsign(cookie(request,"rift_oauth_state"),env.SESSION_SECRET||"");
-  let expected;try{expected=JSON.parse(saved||"null")}catch{}
-  if(!code||!expected||expected.exp<now()||expected.state!==state) return json({error:"invalid_oauth_state"},400);
+  if(!code||!state||state.length>128) return json({error:"invalid_oauth_state"},400);
+  const digest=await crypto.subtle.digest("SHA-256",enc.encode(state));
+  const stateHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  const validState=await env.DB.prepare("DELETE FROM oauth_states WHERE state_hash=? AND expires_at>? RETURNING state_hash").bind(stateHash,now()).first();
+  if(!validState) return json({error:"invalid_oauth_state"},400);
   const tokenRes=await discordFetch("/oauth2/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.DISCORD_CLIENT_ID,client_secret:env.DISCORD_CLIENT_SECRET,grant_type:"authorization_code",code,redirect_uri:env.OAUTH_REDIRECT_URI})});
   if(!tokenRes.ok) return json({error:"discord_token_exchange_failed"},502);
   const token=await tokenRes.json();
