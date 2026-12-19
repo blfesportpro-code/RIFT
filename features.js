@@ -58,16 +58,29 @@
       $("#myTeams").innerHTML=empty("Connecte-toi avec Discord pour retrouver tes équipes.");
       $("#teamConversationList").innerHTML=empty("Connecte-toi pour accéder à la messagerie.");
       $("#conversationOwnTeam").innerHTML='<option value="">Connexion requise</option>';
+    $("#teamShopSelect").innerHTML='<option value="">Choisir une équipe</option>'+teams.filter(t=>["owner","manager"].includes(t.role)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+' · '+Number(t.team_points||0)+' pts</option>').join("");
+    const shopTeam=$("#teamShopSelect").value||teams.find(t=>["owner","manager"].includes(t.role))?.id||"";if(shopTeam)$("#teamShopSelect").value=shopTeam;await renderTeamShop(shop.items||[],shopTeam);
       $("#conversationOtherTeam").innerHTML='<option value="">Connexion requise</option>';
       return;
     }
-    const [mine,conversations]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations")]);
+    const [mine,conversations,shop]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations"),api().request("/api/team-shop")]);
     const teams=mine.teams||[];
     $("#myTeams").innerHTML=teams.map(t=>'<div class="feature-row"><div><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+esc(t.primary_color||"#7657FF")+'"></span> '+esc(t.name)+'</b><small>'+esc(t.role)+' · '+esc(t.verification_status)+'</small></div><span>'+Number(t.team_points||0)+' pts équipe</span></div>').join("")||empty("Tu ne fais partie d'aucune équipe.");
     $("#conversationOwnTeam").innerHTML='<option value="">Choisir mon équipe</option>'+teams.filter(t=>["owner","manager"].includes(t.role)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
     const allTeams=window.RIFT_DATA?.teams||[];
     $("#conversationOtherTeam").innerHTML='<option value="">Choisir une équipe</option>'+allTeams.filter(t=>!teams.some(m=>m.id===t.id)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
     $("#teamConversationList").innerHTML=(conversations.conversations||[]).map(c=>'<button type="button" class="feature-row" data-open-team-conversation="'+esc(c.id)+'"><b>'+esc(c.team_a_name)+' ↔ '+esc(c.team_b_name)+'</b><small>'+esc(c.last_message||"Nouvelle conversation")+'</small></button>').join("")||empty("Aucune conversation. Tu peux en ouvrir une avec une autre équipe.");
+  }
+
+  async function renderTeamShop(items,teamId){
+    const grid=$("#teamShopGrid");if(!grid)return;
+    if(!teamId){grid.innerHTML=empty("Choisis une équipe que tu gères pour accéder à sa boutique.");return;}
+    try{
+      const data=await api().request("/api/teams/"+encodeURIComponent(teamId)+"/inventory");
+      const owned=new Map((data.inventory||[]).map(item=>[item.id,item]));
+      const mine=await api().request("/api/me/teams"),team=(mine.teams||[]).find(t=>t.id===teamId);
+      grid.innerHTML='<div class="feature-row"><b>Solde de l’équipe</b><strong>'+Number(team?.team_points||0)+' points</strong></div>'+(items||[]).map(item=>'<article class="reward-card"><small>'+esc(item.item_type)+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(item.description)+'</p><b>'+Number(item.cost_points)+' points équipe</b>'+(owned.has(item.id)?(owned.get(item.id).equipped_at?'<p>Équipé</p>':'<button class="small-action" data-team-equip="'+esc(item.id)+'" data-team-id="'+esc(teamId)+'">Équiper</button>'):'<button class="small-action" data-team-buy="'+esc(item.id)+'" data-team-id="'+esc(teamId)+'">Acheter</button>')+'</article>').join("");
+    }catch(err){grid.innerHTML=empty("Boutique indisponible : "+err.message);}
   }
   async function openTeamConversation(conversationId){
     activeTeamConversation=conversationId;
@@ -101,6 +114,7 @@
   document.addEventListener("click",async e=>{
     const buy=e.target.closest("[data-buy]"),equip=e.target.closest("[data-equip]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]"),duelAccept=e.target.closest("[data-duel-accept]"),reaction=e.target.closest("[data-react]"),reject=e.target.closest("[data-reject]"),readNotification=e.target.closest("[data-notification-read]"),readAll=e.target.closest("[data-read-all]");
     const teamCard=e.target.closest("[data-team]");
+    const teamBuy=e.target.closest("[data-team-buy]"),teamEquip=e.target.closest("[data-team-equip]");
     const openConversation=e.target.closest("[data-open-team-conversation]");
     if(openConversation){try{await openTeamConversation(openConversation.dataset.openTeamConversation);}catch(err){say("Conversation indisponible : "+err.message);}return;}
     if(teamCard){try{const data=api()?.ready?await api().request("/api/teams/"+encodeURIComponent(teamCard.dataset.team)):null;const team={...(window.RIFT_DATA?.teams.find(t=>t.id===teamCard.dataset.team)||{}),...(data?.team||{})};const detail=$("#teamDetail");if(team&&detail){detail.hidden=false;detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">FICHE ÉQUIPE</div><h3>'+esc(team.name)+'</h3></div><button class="small-action" id="closeTeamDetail">Fermer</button></div><p>'+(team.points||0)+' points · '+(team.elo||1500)+' ELO</p><h4>ROSTER ACTUEL</h4>'+((data?.roster||[]).map(p=>'<span class="count-pill">'+esc(p.player_tag)+'</span>').join(" ")||'<p class="muted">Aucun roster publié.</p>')+'<h4>DERNIERS MATCHS</h4>'+((data?.matches||[]).map(m=>'<div class="feature-row"><b>'+esc(m.team_a_name)+' '+(m.team_a_score??"—")+' – '+(m.team_b_score??"—")+' '+esc(m.team_b_name)+'</b><small>'+new Date(m.scheduled_at).toLocaleString("fr-FR")+'</small></div>').join("")||'<p class="muted">Aucun match enregistré.</p>');detail.scrollIntoView({behavior:"smooth",block:"start"});}}catch(err){say("Fiche équipe indisponible.");}}
@@ -108,6 +122,8 @@
     if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}
     if(e.target.id==="deleteAccount"){if(!window.confirm("Supprimer ton compte RIFT et anonymiser tes données personnelles ? Cette action est irréversible."))return;try{await api().request("/api/me",{method:"DELETE"});location.reload();}catch(err){say("Suppression impossible : "+err.message);}return;}
     try{
+      if(teamBuy){await api().request("/api/teams/"+encodeURIComponent(teamBuy.dataset.teamId)+"/shop/purchase",{method:"POST",body:JSON.stringify({item_id:teamBuy.dataset.teamBuy})});say("Personnalisation achetée.");const shop=await api().request("/api/team-shop");await renderTeamShop(shop.items||[],$("#teamShopSelect").value);}
+      if(teamEquip){await api().request("/api/teams/"+encodeURIComponent(teamEquip.dataset.teamId)+"/shop/equip",{method:"POST",body:JSON.stringify({item_id:teamEquip.dataset.teamEquip})});say("Personnalisation équipée.");const shop=await api().request("/api/team-shop");await renderTeamShop(shop.items||[],$("#teamShopSelect").value);}
       if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}
       if(equip){await api().request("/api/me/shop/equip",{method:"POST",body:JSON.stringify({item_id:equip.dataset.equip})});say("Élément équipé.");await rewards();}
       if(claim){await api().request("/api/me/challenges/"+encodeURIComponent(claim.dataset.claim)+"/claim",{method:"POST",body:"{}"});say("Récompense récupérée.");await rewards();}
@@ -122,6 +138,7 @@
       if(reaction){await api().request("/api/me/reactions",{method:"POST",body:JSON.stringify({target_type:"comment",target_id:reaction.dataset.commentId,reaction:reaction.dataset.react})});say("Réaction ajoutée.");}
     }catch(err){say("Action impossible : "+err.message);}
   });
+  $("#teamShopSelect")?.addEventListener("change",async e=>{try{const shop=await api().request("/api/team-shop");await renderTeamShop(shop.items||[],e.target.value);}catch(err){say("Boutique indisponible : "+err.message);}});
   $("#teamConversationForm")?.addEventListener("submit",async e=>{
     e.preventDefault();
     try{
