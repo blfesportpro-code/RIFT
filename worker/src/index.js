@@ -295,7 +295,7 @@ async function api(request,env,url) {
     if(!target)return json({error:"discord_user_must_login_first"},404);
     const existing=await env.DB.prepare("SELECT id FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamMembers[1],target.id).first();
     if(existing)return json({error:"already_team_member"},409);
-    await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamMembers[1],target.id,"player",now()).run();
+    const timestamp=now();await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamMembers[1],target.id,"player",timestamp).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"add_team_member","team",teamMembers[1],JSON.stringify({target_user_id:target.id}),timestamp).run();
     return json({ok:true},201);
   }
   const teamTransfer=path.match(/^\/api\/teams\/([^/]+)\/transfer-ownership$/);
@@ -307,10 +307,10 @@ async function api(request,env,url) {
     if(!owner)return json({error:"team_owner_required"},403);
     const target=await env.DB.prepare("SELECT id FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamTransfer[1],targetId).first();
     if(!target)return json({error:"new_owner_must_be_team_member"},404);
-    await env.DB.batch([
+    const timestamp=now();await env.DB.batch([
       env.DB.prepare("UPDATE team_memberships SET role='manager' WHERE team_id=? AND user_id=? AND role='owner' AND left_at IS NULL").bind(teamTransfer[1],user.id),
       env.DB.prepare("UPDATE team_memberships SET role='owner' WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamTransfer[1],targetId)
-    ]);
+    ]);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"transfer_team_ownership","team",teamTransfer[1],JSON.stringify({new_owner_id:targetId}),timestamp).run();
     return json({ok:true,new_owner_id:targetId});
   }
   const teamRole=path.match(/^\/api\/teams\/([^/]+)\/members\/([^/]+)\/role$/);
@@ -319,7 +319,7 @@ async function api(request,env,url) {
     const actor=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamRole[1],user.id).first();
     if(!actor||actor.role!=="owner")return json({error:"team_owner_required"},403);
     if(!["manager","player"].includes(data.role)||teamRole[2]===user.id)return json({error:"invalid_team_role"},400);
-    const changed=await env.DB.prepare("UPDATE team_memberships SET role=? WHERE team_id=? AND user_id=? AND left_at IS NULL AND role<>'owner'").bind(data.role,teamRole[1],teamRole[2]).run();
+    const changed=await env.DB.prepare("UPDATE team_memberships SET role=? WHERE team_id=? AND user_id=? AND left_at IS NULL AND role<>'owner'").bind(data.role,teamRole[1],teamRole[2]).run();if(changed.meta.changes)await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"change_team_role","team",teamRole[1],JSON.stringify({target_user_id:teamRole[2],role:data.role}),now()).run();
     return changed.meta.changes?json({ok:true}):json({error:"team_member_not_found"},404);
   }
   const teamLeave=path.match(/^\/api\/teams\/([^/]+)\/members\/([^/]+)$/);
@@ -328,7 +328,7 @@ async function api(request,env,url) {
     const actor=await env.DB.prepare("SELECT role FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL").bind(teamLeave[1],user.id).first();
     if(!actor||(!["owner","manager"].includes(actor.role)&&teamLeave[2]!==user.id))return json({error:"team_permission_denied"},403);
     if(teamLeave[2]===user.id&&actor.role==="owner")return json({error:"transfer_ownership_before_leaving"},409);
-    const changed=await env.DB.prepare("UPDATE team_memberships SET left_at=? WHERE team_id=? AND user_id=? AND left_at IS NULL AND role<>'owner'").bind(now(),teamLeave[1],teamLeave[2]).run();
+    const timestamp=now(),changed=await env.DB.prepare("UPDATE team_memberships SET left_at=? WHERE team_id=? AND user_id=? AND left_at IS NULL AND role<>'owner'").bind(timestamp,teamLeave[1],teamLeave[2]).run();if(changed.meta.changes)await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,teamLeave[2]===user.id?"leave_team":"remove_team_member","team",teamLeave[1],JSON.stringify({target_user_id:teamLeave[2]}),timestamp).run();
     return changed.meta.changes?json({ok:true}):json({error:"team_member_not_found"},404);
   }
   if(method==="GET"&&path==="/api/team-conversations"){
