@@ -56,6 +56,7 @@ $('#mobileMenu').addEventListener('click',()=>{
  $('#mobileMenu').setAttribute('aria-label',open?'Fermer le menu':'Ouvrir le menu');
 });
 document.addEventListener('click',e=>{
+ if(e.target.closest('#profileLogin')){if(window.RIFT_API?.ready)window.RIFT_API.login();else toast('Connexion Discord en attente de configuration du Worker.');return;}
  if($('#sidebar').classList.contains('open')&&!$('#sidebar').contains(e.target)&&!$('#mobileMenu').contains(e.target)){
   $('#sidebar').classList.remove('open');$('#mobileMenu').setAttribute('aria-expanded','false');
   $('#mobileMenu').setAttribute('aria-label','Ouvrir le menu');
@@ -71,7 +72,6 @@ document.addEventListener('keydown',e=>{
 $('.brand').addEventListener('click',e=>{e.preventDefault();navigate('home')});
 $('#discordCommunity')?.addEventListener('click',e=>{e.preventDefault();const invite=window.RIFT_CONFIG?.discordInvite||'';if(invite&&!invite.includes('REPLACE_WITH_INVITE'))location.href=invite;else toast('Le lien du serveur Discord sera ajouté dans config.js.');});
 $('#loginBtn').addEventListener('click',async()=>{if(window.RIFT_API?.ready){if(window.RIFT_API.user){await window.RIFT_API.logout()}else window.RIFT_API.login()}else toast('Connexion Discord en attente de configuration du Worker.');});
-$('#profileLogin').addEventListener('click',()=>window.RIFT_API?.ready?window.RIFT_API.login():toast('Connexion Discord en attente de configuration du Worker.'));
 $('#globalSearch').addEventListener('input',e=>{
  const q=e.target.value.trim();
  if(!$('#page-teams').classList.contains('active'))navigate('teams');
