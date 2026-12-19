@@ -56,6 +56,25 @@ async function body(request,max=12000) {
   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)) throw Object.assign(new Error("invalid_json"),{status:400});
   return parsed;
 }
+async function boundedText(request,max=65536) {
+  const declared=Number(request.headers.get("Content-Length")||0);
+  if(Number.isFinite(declared)&&declared>max) throw Object.assign(new Error("payload_too_large"),{status:413});
+  if(!request.body) return "";
+  const reader=request.body.getReader(),chunks=[]; let total=0;
+  try {
+    while(true) {
+      const item=await reader.read();
+      if(item.done) break;
+      total+=item.value.byteLength;
+      if(total>max) { await reader.cancel(); throw Object.assign(new Error("payload_too_large"),{status:413}); }
+      chunks.push(item.value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes=new Uint8Array(total); let offset=0;
+  for(const chunk of chunks) { bytes.set(chunk,offset); offset+=chunk.byteLength; }
+  try { return new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+  catch { throw Object.assign(new Error("invalid_utf8"),{status:400}); }
+}
 async function session(request,env) {
   const raw=await unsign(cookie(request,"rift_session"),env.SESSION_SECRET||"");
   if(!raw) return null;
@@ -114,9 +133,12 @@ async function verifyDiscord(request,env,raw) {
 }
 function interactionResponse(type,data={}) { return json({type,data}); }
 async function discordInteraction(request,env) {
-  const raw=await request.text();
+  const raw=await boundedText(request,65536);
   if(!await verifyDiscord(request,env,raw)) return new Response("invalid request signature",{status:401});
-  const interaction=JSON.parse(raw);
+  let interaction;
+  try { interaction=JSON.parse(raw); }
+  catch { return new Response("invalid request body",{status:400}); }
+  if(!interaction||typeof interaction!=="object"||Array.isArray(interaction)) return new Response("invalid request body",{status:400});
   if(interaction.type===1) return json({type:1});
   if(interaction.type===2) {
     const command=interaction.data.name;
@@ -198,7 +220,7 @@ async function discordInteraction(request,env) {
         if(!inserted.meta.changes)return interactionResponse(4,{content:"Un résultat a déjà été soumis pour ce match. Contacte un administrateur pour le corriger.",flags:64});
         return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation.",flags:64});
       }
-    } catch(e) { return interactionResponse(4,{content:"Impossible de traiter la demande : "+String(e.message||"erreur"),flags:64}); }
+    } catch { return interactionResponse(4,{content:"Impossible de traiter la demande. Réessaie plus tard ou contacte un administrateur.",flags:64}); }
   }
   return interactionResponse(4,{content:"Interaction non prise en charge.",flags:64});
 }
@@ -471,13 +493,13 @@ async function api(request,env,url) {
     if(method==="GET"&&path==="/api/admin/teams"){const rows=await env.DB.prepare("SELECT t.*,u.username AS creator FROM teams t JOIN users u ON u.id=t.created_by_user_id WHERE t.verification_status='pending' ORDER BY t.created_at LIMIT 100").all();return json({teams:rows.results});}
     if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
     const matchStatus=path.match(/^\/api\/admin\/matches\/([^/]+)\/status$/);
-    if(method==="PATCH"&&matchStatus){const data=await body(request);if(!["scheduled","live","cancelled"].includes(data.status))return json({error:"invalid_match_status"},400);const timestamp=now();await env.DB.prepare("UPDATE matches SET status=?,updated_at=? WHERE id=? AND status<>'completed'").bind(data.status,timestamp,matchStatus[1]).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"match_status_"+data.status,"match",matchStatus[1],timestamp).run();return json({ok:true,status:data.status});}
+    if(method==="PATCH"&&matchStatus){const data=await body(request);if(!["scheduled","live","cancelled"].includes(data.status))return json({error:"invalid_match_status"},400);const timestamp=now(),updated=await env.DB.prepare("UPDATE matches SET status=?,updated_at=? WHERE id=? AND status<>'completed' AND status<>?").bind(data.status,timestamp,matchStatus[1],data.status).run();if(!updated.meta.changes)return json({error:"match_not_found_or_status_unchanged"},409);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"match_status_"+data.status,"match",matchStatus[1],timestamp).run();return json({ok:true,status:data.status});}
     const verify=path.match(/^\/api\/admin\/teams\/([^/]+)\/verify$/);
-    if(method==="POST"&&verify){const data=await body(request);const status=data.status==="verified"?"verified":"rejected";const timestamp=now();await env.DB.prepare("UPDATE teams SET verification_status=?,updated_at=? WHERE id=?").bind(status,timestamp,verify[1]).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"team_"+status,"team",verify[1],timestamp).run();return json({ok:true,status});}
+    if(method==="POST"&&verify){const data=await body(request);if(!["verified","rejected"].includes(data.status))return json({error:"invalid_team_status"},400);const status=data.status,timestamp=now(),updated=await env.DB.prepare("UPDATE teams SET verification_status=?,updated_at=? WHERE id=? AND verification_status='pending'").bind(status,timestamp,verify[1]).run();if(!updated.meta.changes)return json({error:"team_not_found_or_already_reviewed"},409);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"team_"+status,"team",verify[1],timestamp).run();return json({ok:true,status});}
     const correction=path.match(/^\/api\/admin\/results\/([^/]+)$/);
     if(method==="PATCH"&&correction){const data=await body(request),res=await env.DB.prepare("SELECT r.id,m.format FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(correction[1]).first();if(!res)return json({error:"result_not_found"},404);const max=res.format==="BO3"?2:res.format==="BO5"?3:4,a=Number(data.score_a),b=Number(data.score_b);if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a===b||a>max||b>max)return json({error:"invalid_score"},400);const timestamp=now();await env.DB.prepare("UPDATE match_results SET team_a_score=?,team_b_score=?,status='pending_review',updated_at=? WHERE id=?").bind(a,b,timestamp,res.id).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),user.id,"correct_result","match_result",res.id,JSON.stringify({score_a:a,score_b:b}),timestamp).run();return json({ok:true,status:"pending_review"});}
     const reject=path.match(/^\/api\/admin\/results\/([^/]+)\/reject$/);
-    if(method==="POST"&&reject){await env.DB.prepare("UPDATE match_results SET status='rejected',updated_at=? WHERE id=? AND status='pending_review'").bind(now(),reject[1]).run();await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"reject_result","match_result",reject[1],now()).run();return json({ok:true});}
+    if(method==="POST"&&reject){const timestamp=now(),updated=await env.DB.prepare("UPDATE match_results SET status='rejected',updated_at=? WHERE id=? AND status='pending_review'").bind(timestamp,reject[1]).run();if(!updated.meta.changes)return json({error:"result_not_found_or_not_pending"},409);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"reject_result","match_result",reject[1],timestamp).run();return json({ok:true});}
     const result=path.match(/^\/api\/admin\/results\/([^/]+)\/validate$/);
     if(method==="POST"&&result){
       const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
