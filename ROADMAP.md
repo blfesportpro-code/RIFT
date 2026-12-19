@@ -46,6 +46,20 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [ ] Connecter le stockage des logos
 - [ ] Tester les permissions de tous les rôles
 
+## 4 bis. Identité, gestion et messagerie des équipes
+- [x] Couleur principale enregistrée lors de la création d'une équipe via Discord
+- [x] Couleur modifiable via la commande Discord de modification d'équipe
+- [x] Récupération des équipes liées au compte Discord connecté sur le site
+- [x] Rôles propriétaire, manager et membre dans les autorisations API
+- [x] API de consultation et gestion des membres d'équipe
+- [x] Conversations privées entre deux équipes, accessibles uniquement à leurs membres
+- [x] Interface de messagerie d'équipe et liste des conversations
+- [x] Catalogue initial de badges, bannières, cadres et thèmes d'équipe
+- [ ] Définir comment les équipes gagnent des points de boutique
+- [ ] Finaliser le transfert de propriété et l'interface de gestion des membres
+- [ ] Finaliser l'affichage des cosmétiques équipés sur les fiches publiques
+- [ ] Appliquer la migration D1 0003 et tester les nouvelles routes en production
+
 ## 5. Matchs et résultats
 - [x] Création de match par équipe vérifiée
 - [x] Formats BO3, BO5 et BO7
