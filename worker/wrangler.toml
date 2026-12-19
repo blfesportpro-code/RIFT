@@ -5,7 +5,7 @@ compatibility_date = "2026-12-19"
 [[d1_databases]]
 binding = "DB"
 database_name = "rift-production"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "1656c2ef-6dd2-4eb7-b3b7-2a5cff81b67f"
 migrations_dir = "migrations"
 
 [vars]
