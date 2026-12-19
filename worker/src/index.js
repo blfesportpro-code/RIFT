@@ -189,7 +189,7 @@ async function api(request,env,url) {
   if(method==="POST"&&path==="/internal/discord/results"){
     if(!env.RIFT_BOT_WEBHOOK_SECRET||request.headers.get("X-RIFT-BOT-SECRET")!==env.RIFT_BOT_WEBHOOK_SECRET)return json({error:"bot_auth_failed"},401);
     const data=await body(request);
-    if(env.DISCORD_RESULTS_CHANNEL_ID&&data.channel_id!==env.DISCORD_RESULTS_CHANNEL_ID)return json({error:"wrong_results_channel"},403);
+    if(!env.DISCORD_RESULTS_CHANNEL_ID||data.channel_id!==env.DISCORD_RESULTS_CHANNEL_ID)return json({error:"wrong_results_channel"},403);
     const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(data.match_id).first();
     if(!match||!["scheduled","live"].includes(match.status))return json({error:"match_not_available"},404);
     const author=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(data.discord_id).first();
