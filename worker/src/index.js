@@ -89,7 +89,7 @@ async function session(request,env) {
 function safeHttpsUrl(value){try{const url=new URL(String(value));return url.protocol==="https:"?url.toString():null;}catch{return null;}}
 function requireUser(user) { if(!user) throw Object.assign(new Error("authentication_required"),{status:401}); if(user.is_suspended) throw Object.assign(new Error("account_suspended"),{status:403}); }
 function isAdmin(user,env) { return !!user && (String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).includes(user.discord_id)); }
-async function discordMessage(env,content){
+async function discordMessage(env,content,preferredChannel="resultats-officiels"){
   if(!env.DISCORD_BOT_TOKEN)return;
   const headers={"authorization":"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"};
   const payload=JSON.stringify({content:String(content).slice(0,1900)});
@@ -102,7 +102,7 @@ async function discordMessage(env,content){
     const list=await fetch("https://discord.com/api/v10/guilds/"+env.DISCORD_GUILD_ID+"/channels",{headers:{"authorization":"Bot "+env.DISCORD_BOT_TOKEN}});
     if(!list.ok)return;
     const channels=await list.json();
-    const target=channels.find(channel=>channel.name==="resultats-officiels"&&channel.type===0)
+    const target=channels.find(channel=>channel.name===preferredChannel&&channel.type===0)
       ||channels.find(channel=>channel.name==="annonces"&&channel.type===0);
     if(target)await fetch("https://discord.com/api/v10/channels/"+target.id+"/messages",{method:"POST",headers,body:payload});
   } catch {}
@@ -277,7 +277,7 @@ async function discordInteraction(request,env) {
         if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
         const matchId=id();
         await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
-        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM teams a JOIN teams b ON b.id=? WHERE a.id=?").bind(fields.team_b,fields.team_a).first();await discordMessage(env,"Nouveau match RIFT : "+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId);
+        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM teams a JOIN teams b ON b.id=? WHERE a.id=?").bind(fields.team_b,fields.team_a).first();await discordMessage(env,"Nouveau match RIFT : "+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId,"calendrier-matchs");
         return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente.",flags:64});
       }
       if(name==="rift:result:submit") {
