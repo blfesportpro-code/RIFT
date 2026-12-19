@@ -5,23 +5,41 @@
   const api = () => window.RIFT_API;
   const say = (msg) => { const el=$("#toast"); if(el){el.textContent=msg;el.classList.add("show");} };
   async function profile() {
-    if(!api()?.ready || !api().user) {
-      $("#profileSummary").hidden=false;$("#profileEdit").hidden=true;
-      $("#profileStats").innerHTML=empty("Connecte-toi avec Discord pour afficher ton profil.");
-      $("#notificationList").innerHTML=empty("Connecte-toi pour voir tes notifications.");
+    const summary=$("#profileSummary"),form=$("#profileEdit"),stats=$("#profileStats"),notificationsBox=$("#notificationList");
+    if(!api()?.ready){
+      summary.hidden=false;form.hidden=true;
+      stats.innerHTML=empty("La connexion RIFT n'est pas configurée.");
+      notificationsBox.innerHTML=empty("Notifications indisponibles.");
       return;
     }
-    const [me,notifications]=await Promise.all([api().request("/api/me"),api().request("/api/me/notifications")]);
+    let me;
+    try{me=await api().request("/api/me");}
+    catch(err){
+      form.hidden=true;stats.innerHTML=empty("Impossible de charger ton compte : "+err.message);
+      notificationsBox.innerHTML=empty("Notifications indisponibles pour le moment.");
+      return;
+    }
+    if(!me.user){
+      summary.hidden=false;form.hidden=true;
+      summary.innerHTML='<div class="avatar large">?</div><h2>TON HISTOIRE COMMENCE ICI</h2><p>Connecte ton compte Discord pour afficher ton profil.</p><button class="primary-btn" id="profileLogin">Connexion Discord ↗</button>';
+      stats.innerHTML=empty("Aucun compte connecté.");
+      notificationsBox.innerHTML=empty("Connecte-toi pour voir tes notifications.");
+      return;
+    }
     const user=me.user;
-    $("#profileEdit").hidden=false;
-    $("#profileDisplayName").value=user.display_name||user.username;
+    form.hidden=false;summary.hidden=false;
+    $("#profileDisplayName").value=user.display_name||user.username||"";
     $("#profileBio").value=user.bio||"";
     const favorite=$("#profileFavoriteTeam");
     favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
     favorite.value=user.favorite_team_id||"";
-    $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc((user.username||"R").slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · '+(me.is_admin?"Administrateur RIFT":"Membre RIFT")+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
-    $("#profileStats").innerHTML=[["STATUT","Compte connecté"],["RÔLE",me.is_admin?"Administrateur":"Membre"]].map(x=>'<article class="stat-card"><small>'+x[0]+'</small><strong>'+x[1]+'</strong></article>').join("");
-    $("#notificationList").innerHTML=(notifications.notifications||[]).length?'<button class="small-action" data-read-all>Tout marquer comme lu</button>'+(notifications.notifications||[]).map(n=>'<div class="feature-row"><div><b>'+esc(n.title)+'</b><small>'+esc(n.body)+'</small></div><time>'+new Date(n.created_at).toLocaleDateString("fr-FR")+'</time>'+(!n.read_at?'<button class="small-action" data-notification-read="'+esc(n.id)+'">Lu</button>':'')+'</div>').join(""):empty("Tu es à jour.");
+    summary.innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc((user.username||"R").slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username||"Membre RIFT")+'</h2><p>Compte connecté avec Discord · '+(me.is_admin?"Administrateur RIFT":"Membre RIFT")+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
+    stats.innerHTML=[["STATUT","Compte connecté"],["RÔLE",me.is_admin?"Administrateur":"Membre"],["ÉQUIPE FAVORITE",favorite.selectedOptions[0]?.textContent||"Aucune"]].map(x=>'<article class="stat-card"><small>'+x[0]+'</small><strong>'+esc(x[1])+'</strong></article>').join("");
+    try{
+      const data=await api().request("/api/me/notifications");
+      const items=data.notifications||[];
+      notificationsBox.innerHTML=items.length?'<button class="small-action" data-read-all>Tout marquer comme lu</button>'+items.map(n=>'<div class="feature-row"><div><b>'+esc(n.title)+'</b><small>'+esc(n.body)+'</small></div><time>'+new Date(n.created_at).toLocaleDateString("fr-FR")+'</time>'+(!n.read_at?'<button class="small-action" data-notification-read="'+esc(n.id)+'">Lu</button>':'')+'</div>').join(""):empty("Tu es à jour.");
+    }catch(err){notificationsBox.innerHTML=empty("Notifications indisponibles : "+err.message);}
   }
   async function news() {
     const data=await api().request("/api/news");
@@ -98,10 +116,12 @@
   }
   async function refresh() {
     if(!api()?.ready)return;
-    const me=await api().request("/api/me");
-    if(me.is_admin)$("#adminNav").hidden=false;
-    await Promise.all([profile(),news(),community(),teamWorkspace()]);
-    if(me.is_admin)await admin();
+    const me=await api().request("/api/me").catch(()=>({user:null,is_admin:false}));
+    $("#adminNav").hidden=!me.is_admin;
+    const jobs=[profile(),news(),community(),teamWorkspace()];
+    const results=await Promise.allSettled(jobs);
+    results.forEach((result,index)=>{if(result.status==="rejected")say(["Profil","Actualités","Communauté","Espace équipe"][index]+" : chargement impossible.");});
+    if(me.is_admin)await admin().catch(()=>say("Administration indisponible."));
   }
   document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-team]")){e.preventDefault();e.target.click();}});
   document.addEventListener("click",async e=>{
