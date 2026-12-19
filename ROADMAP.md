@@ -57,7 +57,7 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Catalogue initial de badges, bannières, cadres et thèmes d'équipe
 - [x] Attribution de 10 points de boutique à l'équipe gagnante après validation officielle (une seule fois par match)
 - [x] Transfert de propriété par le propriétaire vers un membre actif (API + interface)
-- [ ] Finaliser l'affichage des cosmétiques équipés sur les fiches publiques
+- [x] Afficher les cosmétiques équipés sur les fiches publiques
 - [ ] Appliquer la migration D1 0003 et tester les nouvelles routes en production
 
 ## 5. Matchs et résultats
@@ -102,7 +102,7 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Gestion des signalements en lecture
 - [x] Liste des statistiques globales
 - [x] API de suspension/réactivation, correction et rejet des résultats, avec journalisation des actions\n- [ ] Finaliser les contrôles d'administration depuis l'interface et tester les cas limites
-- [x] API de consultation des 100 dernières entrées du journal d'audit\n- [ ] Afficher et filtrer le journal d'audit dans le panel
+- [x] API de consultation des 100 dernières entrées du journal d'audit\n- [x] Afficher les 100 dernières entrées du journal d'audit dans le panel\n- [ ] Ajouter des filtres au journal d'audit
 - [ ] Sauvegardes et procédure de restauration testées
 
 ## 10. Tests et lancement
