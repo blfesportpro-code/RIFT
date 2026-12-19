@@ -101,7 +101,7 @@ async function authStart(request,env) {
   url.searchParams.set("response_type","code");
   url.searchParams.set("scope","identify");
   url.searchParams.set("state",state);
-  return new Response(null,{status:302,headers:{location:url.toString(),"set-cookie":cookieHeader("rift_oauth_state",signed,600),"cache-control":"no-store"}});
+  return new Response(null,{status:302,headers:{location:url.toString(),"set-cookie":cookieHeader("rift_oauth_state",signed,600,"None"),"cache-control":"no-store"}});
 }
 async function authCallback(request,env) {
   const u=new URL(request.url),code=u.searchParams.get("code"),state=u.searchParams.get("state");
