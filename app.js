@@ -34,7 +34,7 @@ function renderRanking(){
 function navigate(page){
  qsa('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
  qsa('.nav-link').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
- const labels={home:"Vue d'ensemble",matches:'Matchs & pronostics',teams:'Équipes',rankings:'Classements',news:'Actualités',community:'Communauté',profile:'Mon profil',rewards:'Récompenses',admin:'Administration'};
+ const labels={home:"Vue d'ensemble",matches:'Matchs & pronostics',teams:'Équipes',rankings:'Classements',news:'Actualités',community:'Communauté',profile:'Mon profil',rewards:'Récompenses','team-messages':'Messagerie équipes',admin:'Administration'};
  $('#crumb').textContent=labels[page]||'Accueil';$('#sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'});
  if(page==='matches')renderMatches();if(page==='teams')renderTeams();if(page==='rankings')renderRanking();
 }
