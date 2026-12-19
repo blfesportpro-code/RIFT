@@ -313,7 +313,7 @@ async function api(request,env,url) {
   }
   const publicMember=path.match(/^\/api\/members\/([^/]+)$/);
   if(method==="GET"&&publicMember){
-    const member=await env.DB.prepare("SELECT id,username,display_name,bio,favorite_team_id,avatar_url FROM users WHERE id=? AND is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%'").bind(publicMember[1]).first();
+    const member=await env.DB.prepare("SELECT id,username,display_name,bio,favorite_team_id,avatar_url FROM users WHERE id=? AND is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%'").bind(decodeURIComponent(publicMember[1])).first();
     if(!member)return json({error:"member_not_found"},404);
     const [favorite,teams]=await Promise.all([
       member.favorite_team_id?env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE id=? AND verification_status='verified'").bind(member.favorite_team_id).first():Promise.resolve(null),
