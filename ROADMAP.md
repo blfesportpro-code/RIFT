@@ -55,8 +55,8 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Conversations privées entre deux équipes, accessibles uniquement à leurs membres
 - [x] Interface de messagerie d'équipe et liste des conversations
 - [x] Catalogue initial de badges, bannières, cadres et thèmes d'équipe
-- [ ] Définir comment les équipes gagnent des points de boutique
-- [ ] Finaliser le transfert de propriété et l'interface de gestion des membres
+- [x] Attribution de 10 points de boutique à l'équipe gagnante après validation officielle (une seule fois par match)
+- [x] Transfert de propriété par le propriétaire vers un membre actif (API + interface)
 - [ ] Finaliser l'affichage des cosmétiques équipés sur les fiches publiques
 - [ ] Appliquer la migration D1 0003 et tester les nouvelles routes en production
 
@@ -101,8 +101,8 @@ Les cases cochées indiquent du code ajouté au dépôt. Elles ne signifient pas
 - [x] Validation des équipes et résultats
 - [x] Gestion des signalements en lecture
 - [x] Liste des statistiques globales
-- [ ] Gestion complète des suspensions, corrections et doublons
-- [ ] Historique d'audit consultable depuis le panel
+- [x] API de suspension/réactivation, correction et rejet des résultats, avec journalisation des actions\n- [ ] Finaliser les contrôles d'administration depuis l'interface et tester les cas limites
+- [x] API de consultation des 100 dernières entrées du journal d'audit\n- [ ] Afficher et filtrer le journal d'audit dans le panel
 - [ ] Sauvegardes et procédure de restauration testées
 
 ## 10. Tests et lancement
