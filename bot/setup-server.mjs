@@ -77,50 +77,6 @@ async function ensureTextChannel(guild, name, parentId) {
   return channel;
 }
 
-async function cleanObsoleteChannels(guild) {
-  // Retire les anciens salons/catégories qui ne figurent pas dans la nouvelle structure.
-  // Les messages des salons supprimés seront définitivement perdus.
-  const channels = [...guild.channels.cache.values()];
-  for (const channel of channels) {
-    if (channel.type === ChannelType.GuildCategory) continue;
-    if (allowedChannelNames.has(channel.name)) continue;
-    try {
-      await channel.delete("Nettoyage de l'ancienne organisation RIFT");
-      console.log("Ancien salon supprimé :", channel.name);
-    } catch (error) {
-      console.error("Impossible de supprimer le salon :", channel.name, error.message);
-    }
-  }
-
-  for (const category of [...guild.channels.cache.values()].filter(item => item.type === ChannelType.GuildCategory)) {
-    if (allowedCategoryNames.has(category.name)) continue;
-    try {
-      await category.delete("Nettoyage de l'ancienne organisation RIFT");
-      console.log("Ancienne catégorie supprimée :", category.name);
-    } catch (error) {
-      console.error("Impossible de supprimer la catégorie :", category.name, error.message);
-    }
-  }
-}
-
-async function cleanObsoleteRoles(guild) {
-  const allowed = new Set(roleDefinitions.map(item => item.name));
-  for (const role of [...guild.roles.cache.values()]) {
-    if (role.id === guild.roles.everyone.id || role.managed || allowed.has(role.name)) continue;
-    // Do not strip roles from members automatically; report them for a deliberate manual decision.
-    if (role.members.size > 0) {
-      console.log("Ancien rôle conservé car attribué à des membres :", role.name, "(", role.members.size, ")");
-      continue;
-    }
-    try {
-      await role.delete("Nettoyage des anciens rôles RIFT inutilisés");
-      console.log("Ancien rôle supprimé :", role.name);
-    } catch (error) {
-      console.error("Impossible de supprimer le rôle :", role.name, error.message);
-    }
-  }
-}
-
 client.once("ready", async () => {
   try {
     const guild = await client.guilds.fetch(guildId);
@@ -139,13 +95,8 @@ client.once("ready", async () => {
       }
     }
 
-    await guild.channels.fetch();
-    await guild.roles.fetch();
-    await cleanObsoleteChannels(guild);
-    await cleanObsoleteRoles(guild);
 
-    console.log("Nouvelle organisation RIFT appliquée. Les membres sont conservés.");
-    console.log("Les anciens salons supprimés perdent définitivement leurs messages. Les anciens rôles encore attribués à des membres sont conservés.");
+    console.log("Structure RIFT sécurisée appliquée. Aucun ancien salon, catégorie ou rôle n’est supprimé.");
   } catch (error) {
     console.error("Échec de la configuration RIFT :", error);
     process.exitCode = 1;
