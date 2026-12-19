@@ -264,11 +264,12 @@ async function discordInteraction(request,env,ctx) {
       const appId=interaction.application_id||env.DISCORD_CLIENT_ID;
       const finish=async content=>{
         if(!appId||!interaction.token)return;
-        await fetch("https://discord.com/api/v10/webhooks/"+appId+"/"+interaction.token+"/messages/@original",{
+        const response=await fetch("https://discord.com/api/v10/webhooks/"+appId+"/"+interaction.token+"/messages/@original",{
           method:"PATCH",
           headers:{"content-type":"application/json"},
           body:JSON.stringify({content,allowed_mentions:{parse:[]}})
         });
+        if(!response.ok) console.error("RIFT roster response update failed:",response.status,await response.text());
       };
       const work=async()=>{
         try {
@@ -297,9 +298,16 @@ async function discordInteraction(request,env,ctx) {
           return finish("Erreur lors de l'enregistrement du roster. Le staff doit consulter les journaux du Worker.");
         }
       };
-      if(ctx?.waitUntil)ctx.waitUntil(work().catch(error=>{console.error("RIFT roster background task failed:",error?.message||error);}));
-      else await work();
-      return interactionResponse(5,{flags:64});
+      const deferredResponse=interactionResponse(5,{flags:64});
+      if(ctx?.waitUntil) {
+        ctx.waitUntil(Promise.resolve()
+          .then(()=>new Promise(resolve=>setTimeout(resolve,1200)))
+          .then(work)
+          .catch(error=>{console.error("RIFT roster background task failed:",error?.message||error);}));
+      } else {
+        console.error("RIFT roster update skipped: execution context unavailable.");
+      }
+      return deferredResponse;
     }
     const modalComponents=interaction.data.components.flatMap(item=>item.component?[item.component]:(item.components||[]));
     const fields=Object.fromEntries(modalComponents.filter(c=>c.custom_id&&c.value!==undefined).map(c=>[c.custom_id,c.value]));
