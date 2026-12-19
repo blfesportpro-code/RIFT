@@ -7,41 +7,25 @@
   async function profile() {
     if(!api()?.ready || !api().user) {
       $("#profileSummary").hidden=false;$("#profileEdit").hidden=true;
-      $("#profileStats").innerHTML=empty("Connecte-toi avec Discord pour voir tes statistiques.");
-      $("#predictionHistory").innerHTML=empty("Aucun historique disponible.");
-      $("#notificationList").innerHTML=empty("Aucune notification.");
+      $("#profileStats").innerHTML=empty("Connecte-toi avec Discord pour afficher ton profil.");
+      $("#notificationList").innerHTML=empty("Connecte-toi pour voir tes notifications.");
       return;
     }
-    const [me,preds,notifications,progression]=await Promise.all([api().request("/api/me"),api().request("/api/me/predictions"),api().request("/api/me/notifications"),api().request("/api/me/progression")]);
-    const user=me.user,progress=me.progress||{};$("#profileEdit").hidden=false;$("#profileEdit").hidden=false;
-    $("#profileDisplayName").value=user.display_name||user.username;$("#profileBio").value=user.bio||"";const favorite=$("#profileFavoriteTeam");favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");favorite.value=user.favorite_team_id||"";
-    const frame=(progression.inventory||[]).find(x=>x.item_type==="frame"&&x.equipped_at),title=(progression.inventory||[]).find(x=>x.item_type==="title"&&x.equipped_at),frameColor=frame?.id==="frame-cyan"?"#55d5e8":"#9a7cff";$("#profileSummary").innerHTML='<div class="avatar large" style="border:3px solid '+frameColor+'">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.username.slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · Niveau '+Number(progress.level||1)+(title?' · '+esc(title.name):'')+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
-    $("#profileStats").innerHTML=[
-      ["POINTS VIRTUELS",progress.prediction_points||0],
-      ["PRONOSTICS",me.stats?.predictions||0],
-      ["CORRECTS",me.stats?.correct||0],
-      ["RÉUSSITE",(me.stats?.success_rate||0)+"%"]
-    ].map(x=>'<article class="stat-card"><small>'+x[0]+'</small><strong>'+x[1]+'</strong></article>').join("");
-    $("#predictionHistory").innerHTML=(preds.predictions||[]).length?(preds.predictions||[]).map(p=>'<div class="feature-row"><div><b>'+esc(p.team_a_name)+' vs '+esc(p.team_b_name)+'</b><small>'+new Date(p.scheduled_at).toLocaleString("fr-FR")+'</small></div><span>'+esc(p.points_awarded||0)+' pts</span></div>').join(""):empty("Tu n'as pas encore fait de pronostic.");
+    const [me,notifications]=await Promise.all([api().request("/api/me"),api().request("/api/me/notifications")]);
+    const user=me.user;
+    $("#profileEdit").hidden=false;
+    $("#profileDisplayName").value=user.display_name||user.username;
+    $("#profileBio").value=user.bio||"";
+    const favorite=$("#profileFavoriteTeam");
+    favorite.innerHTML='<option value="">Aucune équipe favorite</option>'+(window.RIFT_DATA?.teams||[]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
+    favorite.value=user.favorite_team_id||"";
+    $("#profileSummary").innerHTML='<div class="avatar large">'+(user.avatar_url?'<img src="'+esc(user.avatar_url)+'" alt="">':esc((user.username||"R").slice(0,1)))+'</div><h2>'+esc(user.display_name||user.username)+'</h2><p>Compte connecté avec Discord · '+(me.is_admin?"Administrateur RIFT":"Membre RIFT")+'</p><button class="small-action danger" id="deleteAccount">Supprimer mon compte</button>';
+    $("#profileStats").innerHTML=[["STATUT","Compte connecté"],["RÔLE",me.is_admin?"Administrateur":"Membre"]].map(x=>'<article class="stat-card"><small>'+x[0]+'</small><strong>'+x[1]+'</strong></article>').join("");
     $("#notificationList").innerHTML=(notifications.notifications||[]).length?'<button class="small-action" data-read-all>Tout marquer comme lu</button>'+(notifications.notifications||[]).map(n=>'<div class="feature-row"><div><b>'+esc(n.title)+'</b><small>'+esc(n.body)+'</small></div><time>'+new Date(n.created_at).toLocaleDateString("fr-FR")+'</time>'+(!n.read_at?'<button class="small-action" data-notification-read="'+esc(n.id)+'">Lu</button>':'')+'</div>').join(""):empty("Tu es à jour.");
   }
   async function news() {
     const data=await api().request("/api/news");
     $("#newsList").innerHTML=(data.news||[]).length?data.news.map(n=>'<article class="feature-row vertical"><div><small>'+new Date(n.published_at).toLocaleDateString("fr-FR")+'</small><h3>'+esc(n.title)+'</h3><p>'+esc(n.summary)+'</p></div></article>').join(""):empty("Aucune actualité publiée pour le moment.");
-  }
-  async function rewards() {
-    if(!api()?.ready||!api().user){$("#challengeList").innerHTML=empty("Connecte-toi pour participer aux défis.");$("#badgeList").innerHTML=empty("Tes badges apparaîtront ici.");$("#shopGrid").innerHTML=empty("Connecte-toi pour accéder à la boutique.");$("#hallOfFame").innerHTML=empty("Hall of Fame indisponible.");return;}
-    const period=$("#predictorPeriod")?.value||"all";
-    const [data,shop,rank]=await Promise.all([api().request("/api/me/progression"),api().request("/api/shop"),api().request("/api/rankings/predictors?period="+period)]);
-    const p=data.progress||{level:1,xp:0,prediction_points:0},level=Number(p.level||1),xp=Number(p.xp||0),next=100*level*level,prev=100*(level-1)*(level-1),percent=Math.max(0,Math.min(100,(xp-prev)/Math.max(1,next-prev)*100));
-    $("#levelLabel").textContent="NIVEAU "+level+" / 100";
-    $("#xpProgress").style.width=percent+"%";
-    $("#xpLabel").textContent=xp+" XP · "+Math.max(0,next-xp)+" XP avant le niveau suivant · "+(p.prediction_points||0)+" points virtuels";
-    $("#challengeList").innerHTML=(data.challenges||[]).map(ch=>'<article class="reward-card"><small>DÉFI HEBDOMADAIRE</small><h3>'+esc(ch.title)+'</h3><p>'+esc(ch.description)+'</p><div class="progress-track"><span style="width:'+Math.min(100,100*Number(ch.progress||0)/ch.target_value)+'%"></span></div><b>'+Number(ch.progress||0)+' / '+ch.target_value+'</b>'+(ch.progress>=ch.target_value&&!ch.claimed_at?'<button class="small-action" data-claim="'+esc(ch.id)+'">Récupérer la récompense</button>':'')+'</article>').join("")||empty("Aucun défi actif.");
-    $("#badgeList").innerHTML=(data.badges||[]).map(b=>'<article class="reward-card"><span>'+esc(b.icon)+'</span><h3>'+esc(b.name)+'</h3><p>'+esc(b.description)+'</p><b>'+esc(b.rarity)+'</b></article>').join("")||empty("Aucun badge débloqué pour le moment.");
-    const owned=new Map((data.inventory||[]).map(x=>[x.id,x]));
-    $("#shopGrid").innerHTML=(shop.items||[]).map(item=>'<article class="reward-card"><small>'+esc(item.item_type)+'</small><h3>'+esc(item.name)+'</h3><p>'+item.cost_points+' points virtuels</p>'+(owned.has(item.id)?(owned.get(item.id).equipped_at?'<b>Équipé</b>':'<button class="small-action" data-equip="'+esc(item.id)+'">Équiper</button>'):'<button class="small-action" data-buy="'+esc(item.id)+'">Acheter</button>')+'</article>').join("")||empty("La boutique est vide.");
-    $("#hallOfFame").innerHTML=(rank.users||[]).slice(0,10).map((u,i)=>'<div class="feature-row"><b>#'+(i+1)+' '+esc(u.username)+'</b><span>'+u.points+' pts</span></div>').join("")||empty("Le classement se remplira avec les premiers pronostics.");
   }
   async function community() {
     if(!api()?.ready||!api().user){$("#friendList").innerHTML=empty("Connecte-toi pour gérer tes amis.");$("#duelList").innerHTML=empty("Connecte-toi pour lancer des duels.");return;}
@@ -116,12 +100,12 @@
     if(!api()?.ready)return;
     const me=await api().request("/api/me");
     if(me.is_admin)$("#adminNav").hidden=false;
-    await Promise.all([profile(),news(),rewards(),community(),teamWorkspace()]);
+    await Promise.all([profile(),news(),community(),teamWorkspace()]);
     if(me.is_admin)await admin();
   }
   document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-team]")){e.preventDefault();e.target.click();}});
   document.addEventListener("click",async e=>{
-    const buy=e.target.closest("[data-buy]"),equip=e.target.closest("[data-equip]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]"),duelAccept=e.target.closest("[data-duel-accept]"),reaction=e.target.closest("[data-react]"),reject=e.target.closest("[data-reject]"),readNotification=e.target.closest("[data-notification-read]"),readAll=e.target.closest("[data-read-all]");
+    const verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]"),duelAccept=e.target.closest("[data-duel-accept]"),reaction=e.target.closest("[data-react]"),reject=e.target.closest("[data-reject]"),readNotification=e.target.closest("[data-notification-read]"),readAll=e.target.closest("[data-read-all]");
     const teamCard=e.target.closest("[data-team]");
     const teamBuy=e.target.closest("[data-team-buy]"),teamEquip=e.target.closest("[data-team-equip]");
     const transferTeam=e.target.closest("[data-transfer-team]");
@@ -148,9 +132,6 @@
     try{
       if(teamBuy){await api().request("/api/teams/"+encodeURIComponent(teamBuy.dataset.teamId)+"/shop/purchase",{method:"POST",body:JSON.stringify({item_id:teamBuy.dataset.teamBuy})});say("Personnalisation achetée.");const shop=await api().request("/api/team-shop");await renderTeamShop(shop.items||[],$("#teamShopSelect").value);}
       if(teamEquip){await api().request("/api/teams/"+encodeURIComponent(teamEquip.dataset.teamId)+"/shop/equip",{method:"POST",body:JSON.stringify({item_id:teamEquip.dataset.teamEquip})});say("Personnalisation équipée.");const shop=await api().request("/api/team-shop");await renderTeamShop(shop.items||[],$("#teamShopSelect").value);}
-      if(buy){await api().request("/api/me/shop/purchase",{method:"POST",body:JSON.stringify({item_id:buy.dataset.buy})});say("Article acheté.");await rewards();}
-      if(equip){await api().request("/api/me/shop/equip",{method:"POST",body:JSON.stringify({item_id:equip.dataset.equip})});say("Élément équipé.");await rewards();}
-      if(claim){await api().request("/api/me/challenges/"+encodeURIComponent(claim.dataset.claim)+"/claim",{method:"POST",body:"{}"});say("Récompense récupérée.");await rewards();}
       if(verify){await api().request("/api/admin/teams/"+encodeURIComponent(verify.dataset.verify)+"/verify",{method:"POST",body:JSON.stringify({status:verify.dataset.status})});say("Décision enregistrée.");await admin();}
       if(validate){await api().request("/api/admin/results/"+encodeURIComponent(validate.dataset.validate)+"/validate",{method:"POST",body:"{}"});say("Résultat officiel publié.");await admin();}
       if(reject){await api().request("/api/admin/results/"+encodeURIComponent(reject.dataset.reject)+"/reject",{method:"POST",body:"{}"});say("Résultat refusé.");await admin();}
@@ -182,11 +163,9 @@
   $("#userModerationForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/admin/users/"+encodeURIComponent($("#moderatedUserId").value.trim())+"/suspend",{method:"POST",body:JSON.stringify({suspended:true})});say("Compte suspendu.");$("#userModerationForm").reset();}catch(err){say("Suspension impossible : "+err.message);}});
   $("#profileEdit")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/profile",{method:"PATCH",body:JSON.stringify({display_name:$("#profileDisplayName").value,bio:$("#profileBio").value,favorite_team_id:$("#profileFavoriteTeam").value||null})});say("Profil mis à jour.");await profile();}catch(err){say("Modification impossible : "+err.message);}});
   $("#friendForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/friends",{method:"POST",body:JSON.stringify({discord_id:$("#friendDiscordId").value.trim()})});$("#friendDiscordId").value="";say("Demande d'ami envoyée.");await community();}catch(err){say("Demande impossible : "+err.message);}});
-  $("#compareForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const data=await api().request("/api/users/"+encodeURIComponent($("#compareUserId").value.trim())+"/public-profile");const p=data.progress||{},s=data.stats||{},u=data.profile;$("#compareResult").innerHTML='<div class="feature-row"><b>'+esc(u.display_name||u.username)+'</b><span>Niv. '+(p.level||1)+' · '+(p.prediction_points||0)+' pts</span></div><div class="feature-row"><span>'+(s.predictions||0)+' pronostics</span><span>'+(s.correct||0)+' corrects · '+(s.success_rate||0)+'%</span></div>';}catch(err){$("#compareResult").innerHTML=empty("Profil introuvable ou indisponible.");}});
   $("#duelForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/me/duels",{method:"POST",body:JSON.stringify({opponent_id:$("#duelOpponent").value.trim()})});$("#duelOpponent").value="";say("Défi envoyé.");await community();}catch(err){say("Défi impossible : "+err.message);}});
   $("#commentForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/matches/"+encodeURIComponent($("#communityMatch").value)+"/comments",{method:"POST",body:JSON.stringify({body:$("#communityComment").value.trim()})});$("#communityComment").value="";say("Commentaire publié.");await loadComments();}catch(err){say("Commentaire impossible : "+err.message);}});
   $("#communityMatch")?.addEventListener("change",loadComments);
-  $("#predictorPeriod")?.addEventListener("change",rewards);
   window.addEventListener("rift:ready",refresh);
   if(api()?.ready)setTimeout(refresh,1000);
   let searchTimer;
