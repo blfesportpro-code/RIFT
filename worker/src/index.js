@@ -110,6 +110,25 @@ async function discordMessage(env,content,preferredChannel="resultats-officiels"
 async function discordFetch(path,options={}) {
   return fetch("https://discord.com/api/v10"+path,options);
 }
+async function storeTeamLogo(env, attachment) {
+  if(!attachment) return null;
+  if(!env.ASSETS) throw Object.assign(new Error("logo_storage_not_configured"),{status:503});
+  const allowedTypes=new Set(["image/png","image/jpeg","image/webp"]);
+  const type=String(attachment.content_type||"").split(";")[0].toLowerCase();
+  const size=Number(attachment.size||0);
+  if(!allowedTypes.has(type)||!Number.isFinite(size)||size<1||size>5*1024*1024) throw Object.assign(new Error("logo_invalid_file"),{status:400});
+  let source;
+  try { source=new URL(attachment.url); } catch { throw Object.assign(new Error("logo_invalid_url"),{status:400}); }
+  if(source.protocol!=="https:"||!["cdn.discordapp.com","media.discordapp.net"].includes(source.hostname)) throw Object.assign(new Error("logo_invalid_source"),{status:400});
+  const response=await fetch(source.toString(),{redirect:"error"});
+  if(!response.ok) throw Object.assign(new Error("logo_download_failed"),{status:502});
+  const bytes=await response.arrayBuffer();
+  if(bytes.byteLength<1||bytes.byteLength>5*1024*1024) throw Object.assign(new Error("logo_invalid_size"),{status:400});
+  const extension=type==="image/png"?"png":type==="image/jpeg"?"jpg":"webp";
+  const key="team-logos/"+crypto.randomUUID()+"."+extension;
+  await env.ASSETS.put(key,bytes,{httpMetadata:{contentType:type,cacheControl:"public, max-age=31536000, immutable"}});
+  return (env.SITE_URL||"https://blfesportpro-code.github.io/RIFT/").replace(/\/$/,"")+"/media/"+key;
+}
 async function authStart(request,env) {
   if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.SESSION_SECRET) return json({error:"oauth_not_configured"},503);
   const state=b64(crypto.getRandomValues(new Uint8Array(32)));
@@ -224,16 +243,20 @@ async function discordInteraction(request,env) {
       return interactionResponse(4,{content:response.ok?(command==="verifier-equipe"?"Décision équipe enregistrée.":"Résultat validé et classement actualisé."):"Action refusée : "+(data.error||"erreur"),flags:64});
     }
     const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
-    const input=(custom_id,label,style=1,required=true,placeholder="")=>({type:1,components:[{type:4,custom_id,label,style,required,max_length:style===2?1000:100,placeholder}]});
-    if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[input("name","Nom de l'équipe"),input("logo","URL du logo (facultatif)",1,false),input("color","Couleur HEX (ex. #7657FF)")]);
-    if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[input("team_id","Identifiant de l'équipe"),input("name","Nouveau nom"),input("logo","URL du logo (facultatif)",1,false),input("color","Couleur HEX (ex. #7657FF)")]);
+    const textField=(custom_id,label,style=1,required=true,placeholder="")=>({type:18,label,component:{type:4,custom_id,style,required,max_length:style===2?1000:100,placeholder}});
+    const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 5 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:["image/png","image/jpeg","image/webp"]}});
+    if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[textField("name","Nom de l'équipe"),fileField("logo_file","Logo de l'équipe"),textField("color","Couleur HEX (ex. #7657FF)")]);
+    if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[textField("team_id","Identifiant de l'équipe"),textField("name","Nouveau nom",1,false),fileField("logo_file","Nouveau logo (facultatif)"),textField("color","Couleur HEX (ex. #7657FF)",1,false)]);
     if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
     if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[input("team_a","Identifiant de ton équipe"),input("team_b","Identifiant de l'adversaire"),input("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),input("format","Format BO3, BO5 ou BO7")]);
     if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[input("match_id","Identifiant du match"),input("score_a","Manches de l'équipe A"),input("score_b","Manches de l'équipe B")]);
     return interactionResponse(4,{content:"Commande RIFT inconnue.",flags:64});
   }
   if(interaction.type===5) {
-    const fields=Object.fromEntries(interaction.data.components.flatMap(row=>row.components).map(c=>[c.custom_id,c.value]));
+    const modalComponents=interaction.data.components.flatMap(item=>item.component?[item.component]:(item.components||[]));
+    const fields=Object.fromEntries(modalComponents.filter(c=>c.custom_id&&c.value!==undefined).map(c=>[c.custom_id,c.value]));
+    const logoAttachmentId=modalComponents.find(c=>c.custom_id==="logo_file")?.values?.[0]||null;
+    const logoAttachment=logoAttachmentId?interaction.data.resolved?.attachments?.[logoAttachmentId]:null;
     const discordId=interaction.member?.user?.id||interaction.user?.id;
     const user=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
     if(!user||user.is_suspended) return interactionResponse(4,{content:"Connecte d'abord ton compte Discord sur le site RIFT.",flags:64});
@@ -241,14 +264,16 @@ async function discordInteraction(request,env) {
     try {
       if(name==="rift:team:create") {
         const teamId=id(),slug=fields.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)+"-"+teamId.slice(0,6);
-        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,primary_color,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),safeHttpsUrl(fields.logo)||null,/^#[0-9a-fA-F]{6}$/.test(fields.color||"")?fields.color.toUpperCase():"#7657FF","pending",user.id,timestamp,timestamp).run();
+        const logoUrl=await storeTeamLogo(env,logoAttachment);
+        await env.DB.prepare("INSERT INTO teams(id,slug,name,logo_url,primary_color,verification_status,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(teamId,slug,fields.name.trim(),logoUrl,/^#[0-9a-fA-F]{6}$/.test(fields.color||"")?fields.color.toUpperCase():"#7657FF","pending",user.id,timestamp,timestamp).run();
         await env.DB.prepare("INSERT INTO team_memberships(id,team_id,user_id,role,joined_at) VALUES(?,?,?,?,?)").bind(id(),teamId,user.id,"owner",timestamp).run();
         return interactionResponse(4,{content:"Demande d'inscription créée. Identifiant : "+teamId+". Elle attend la vérification d'un administrateur.",flags:64});
       }
       if(name==="rift:team:update") {
         const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
         if(!membership&&!isAdmin(user,env)) return interactionResponse(4,{content:"Tu n'as pas les droits pour modifier cette équipe.",flags:64});
-        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),primary_color=CASE WHEN ? GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' THEN upper(?) ELSE primary_color END,updated_at=? WHERE id=?").bind(fields.name.trim(),safeHttpsUrl(fields.logo)||"",fields.color||"",fields.color||"",timestamp,fields.team_id).run();
+        const logoUrl=await storeTeamLogo(env,logoAttachment);
+        await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),primary_color=CASE WHEN ? GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' THEN upper(?) ELSE primary_color END,updated_at=? WHERE id=?").bind((fields.name||"").trim(),logoUrl||"",fields.color||"",fields.color||"",timestamp,fields.team_id).run();
         return interactionResponse(4,{content:"Équipe mise à jour.",flags:64});
       }
       if(name==="rift:roster:update") {
@@ -609,6 +634,17 @@ export default {
    if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
    if(url.pathname==="/auth/discord/callback"&&request.method==="GET")return authCallback(request,env);
    if(url.pathname==="/discord/interactions"&&request.method==="POST")return discordInteraction(request,env);
+   if(request.method==="GET"&&url.pathname.startsWith("/media/")) {
+     const key=url.pathname.slice("/media/".length);
+     if(!env.ASSETS||!/^team-logos\/[a-f0-9-]+\.(png|jpg|webp)$/.test(key))return new Response("Not found",{status:404});
+     const object=await env.ASSETS.get(key);
+     if(!object)return new Response("Not found",{status:404});
+     const headers=new Headers();
+     object.writeHttpMetadata(headers);
+     headers.set("cache-control","public, max-age=31536000, immutable");
+     headers.set("x-content-type-options","nosniff");
+     return new Response(object.body,{headers});
+   }
    const response=await api(request,env,url);
    const headers=new Headers(response.headers);for(const [k,v] of Object.entries(origin))headers.set(k,v);
    return new Response(response.body,{status:response.status,headers});
