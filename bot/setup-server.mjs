@@ -77,7 +77,7 @@ async function sendPanel(channel, content, components) {
   const marker = "RIFT_ONBOARDING_PANEL";
   const recent = await channel.messages.fetch({limit:30});
   if (recent.some(message => message.author.id === client.user.id && message.content.includes(marker))) return;
-  await channel.send({content:marker + "\\n" + content,components});
+  await channel.send({content:marker + "\n" + content,components});
 }
 client.once("ready", async () => {
   try {
@@ -94,7 +94,6 @@ client.once("ready", async () => {
       if (group.kind === "gate") overwrites[0] = {id:everyone.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory],deny:[PermissionFlagsBits.SendMessages]};
       if (group.kind === "member") overwrites.push({id:roleMap.get("Membre").id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
       if (group.kind === "community" || group.kind === "teams" || group.kind === "competition") {
-        overwrites.push({id:roleMap.get("Membre").id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory]});
         const key = group.kind === "community" ? "community" : group.kind === "teams" ? "teams" : "competition";
         overwrites.push({id:roleMap.get(interestRole[key]).id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
       }
