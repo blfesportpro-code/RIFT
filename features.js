@@ -65,7 +65,16 @@
     }
     const [mine,conversations,shop]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations"),api().request("/api/team-shop")]);
     const teams=mine.teams||[];
-    $("#myTeams").innerHTML=teams.map(t=>'<div class="feature-row"><div><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+esc(t.primary_color||"#7657FF")+'"></span> '+esc(t.name)+'</b><small>'+esc(t.role)+' · '+esc(t.verification_status)+'</small></div><span>'+Number(t.team_points||0)+' pts équipe</span></div>').join("")||empty("Tu ne fais partie d'aucune équipe.");
+    const teamRows=await Promise.all(teams.map(async t=>{
+      let members=[];
+      try{members=(await api().request("/api/teams/"+encodeURIComponent(t.id)+"/members")).members||[];}catch{}
+      const managers=members.filter(m=>["owner","manager"].includes(m.role));
+      const managerLabel=managers.map(m=>(m.display_name||m.username)+(m.role==="owner"?" · propriétaire":" · manager")).join(" / ")||"Responsables non renseignés";
+      const memberOptions=members.filter(m=>m.id!==api().user.id).map(m=>'<option value="'+esc(m.id)+'">'+esc(m.display_name||m.username)+' · '+esc(m.role)+'</option>').join("");
+      const transfer=t.role==="owner"&&memberOptions?'<div class="team-management"><label>Transférer la propriété</label><select data-transfer-target="'+esc(t.id)+'"><option value="">Choisir un membre</option>'+memberOptions+'</select><button class="small-action" data-transfer-team="'+esc(t.id)+'">Transférer</button></div>':"";
+      return '<article class="feature-row vertical"><div class="feature-row"><div><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+esc(t.primary_color||"#7657FF")+'"></span> '+esc(t.name)+'</b><small>'+esc(t.role)+' · '+esc(t.verification_status)+'</small></div><span>'+Number(t.team_points||0)+' pts équipe</span></div><small>Responsables : '+esc(managerLabel)+'</small><small>'+members.length+' membre(s)</small>'+transfer+'</article>';
+    }));
+    $("#myTeams").innerHTML=teamRows.join("")||empty("Tu ne fais partie d'aucune équipe.");
     $("#conversationOwnTeam").innerHTML='<option value="">Choisir mon équipe</option>'+teams.filter(t=>["owner","manager"].includes(t.role)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
     const allTeams=window.RIFT_DATA?.teams||[];
     $("#conversationOtherTeam").innerHTML='<option value="">Choisir une équipe</option>'+allTeams.filter(t=>!teams.some(m=>m.id===t.id)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
@@ -115,7 +124,14 @@
     const buy=e.target.closest("[data-buy]"),equip=e.target.closest("[data-equip]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]"),duelAccept=e.target.closest("[data-duel-accept]"),reaction=e.target.closest("[data-react]"),reject=e.target.closest("[data-reject]"),readNotification=e.target.closest("[data-notification-read]"),readAll=e.target.closest("[data-read-all]");
     const teamCard=e.target.closest("[data-team]");
     const teamBuy=e.target.closest("[data-team-buy]"),teamEquip=e.target.closest("[data-team-equip]");
+    const transferTeam=e.target.closest("[data-transfer-team]");
     const openConversation=e.target.closest("[data-open-team-conversation]");
+    if(transferTeam){
+      const teamId=transferTeam.dataset.transferTeam,target=$("#myTeams [data-transfer-target='"+CSS.escape(teamId)+"']")?.value;
+      if(!target){say("Choisis le nouveau propriétaire.");return;}
+      if(!window.confirm("Confirmer le transfert de propriété ? Tu deviendras manager de cette équipe."))return;
+      try{await api().request("/api/teams/"+encodeURIComponent(teamId)+"/transfer-ownership",{method:"POST",body:JSON.stringify({user_id:target})});say("Propriété transférée.");await teamWorkspace();}catch(err){say("Transfert impossible : "+err.message);}return;
+    }
     if(openConversation){try{await openTeamConversation(openConversation.dataset.openTeamConversation);}catch(err){say("Conversation indisponible : "+err.message);}return;}
     if(teamCard){try{const data=api()?.ready?await api().request("/api/teams/"+encodeURIComponent(teamCard.dataset.team)):null;const team={...(window.RIFT_DATA?.teams.find(t=>t.id===teamCard.dataset.team)||{}),...(data?.team||{})};const detail=$("#teamDetail");if(team&&detail){detail.hidden=false;detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">FICHE ÉQUIPE</div><h3>'+esc(team.name)+'</h3></div><button class="small-action" id="closeTeamDetail">Fermer</button></div><p>'+(team.points||0)+' points · '+(team.elo||1500)+' ELO</p><h4>ROSTER ACTUEL</h4>'+((data?.roster||[]).map(p=>'<span class="count-pill">'+esc(p.player_tag)+'</span>').join(" ")||'<p class="muted">Aucun roster publié.</p>')+'<h4>DERNIERS MATCHS</h4>'+((data?.matches||[]).map(m=>'<div class="feature-row"><b>'+esc(m.team_a_name)+' '+(m.team_a_score??"—")+' – '+(m.team_b_score??"—")+' '+esc(m.team_b_name)+'</b><small>'+new Date(m.scheduled_at).toLocaleString("fr-FR")+'</small></div>').join("")||'<p class="muted">Aucun match enregistré.</p>');detail.scrollIntoView({behavior:"smooth",block:"start"});}}catch(err){say("Fiche équipe indisponible.");}}
 
