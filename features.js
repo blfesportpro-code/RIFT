@@ -58,9 +58,9 @@
       $("#myTeams").innerHTML=empty("Connecte-toi avec Discord pour retrouver tes équipes.");
       $("#teamConversationList").innerHTML=empty("Connecte-toi pour accéder à la messagerie.");
       $("#conversationOwnTeam").innerHTML='<option value="">Connexion requise</option>';
-    $("#teamShopSelect").innerHTML='<option value="">Choisir une équipe</option>'+teams.filter(t=>["owner","manager"].includes(t.role)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+' · '+Number(t.team_points||0)+' pts</option>').join("");
-    const shopTeam=$("#teamShopSelect").value||teams.find(t=>["owner","manager"].includes(t.role))?.id||"";if(shopTeam)$("#teamShopSelect").value=shopTeam;await renderTeamShop(shop.items||[],shopTeam);
       $("#conversationOtherTeam").innerHTML='<option value="">Connexion requise</option>';
+      $("#teamShopSelect").innerHTML='<option value="">Connexion requise</option>';
+      $("#teamShopGrid").innerHTML=empty("Connecte-toi pour accéder à la boutique des équipes.");
       return;
     }
     const [mine,conversations,shop]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations"),api().request("/api/team-shop")]);
