@@ -124,6 +124,11 @@ async function storeTeamLogo(env, attachment) {
   if(!response.ok) throw Object.assign(new Error("logo_download_failed"),{status:502});
   const bytes=await response.arrayBuffer();
   if(bytes.byteLength<1||bytes.byteLength>5*1024*1024) throw Object.assign(new Error("logo_invalid_size"),{status:400});
+  const signature=new Uint8Array(bytes.slice(0,12));
+  const isPng=signature.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>signature[i]===v);
+  const isJpeg=signature.length>=3&&signature[0]===255&&signature[1]===216&&signature[2]===255;
+  const isWebp=signature.length>=12&&String.fromCharCode(...signature.slice(0,4))==="RIFF"&&String.fromCharCode(...signature.slice(8,12))==="WEBP";
+  if(!(type==="image/png"&&isPng)&&!(type==="image/jpeg"&&isJpeg)&&!(type==="image/webp"&&isWebp)) throw Object.assign(new Error("logo_invalid_file"),{status:400});
   const extension=type==="image/png"?"png":type==="image/jpeg"?"jpg":"webp";
   const key="team-logos/"+crypto.randomUUID()+"."+extension;
   await env.ASSETS.put(key,bytes,{httpMetadata:{contentType:type,cacheControl:"public, max-age=31536000, immutable"}});
@@ -244,7 +249,7 @@ async function discordInteraction(request,env) {
     }
     const modal=(title,custom_id,components)=>interactionResponse(9,{title,custom_id,components});
     const textField=(custom_id,label,style=1,required=true,placeholder="")=>({type:18,label,component:{type:4,custom_id,style,required,max_length:style===2?1000:100,placeholder}});
-    const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 5 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:[".png",".jpg",".jpeg",".webp"]}});
+    const fileField=(custom_id,label,required=false)=>({type:18,label,description:"Image PNG, JPG ou WebP · 5 Mo maximum",component:{type:19,custom_id,required,min_values:required?1:0,max_values:1,file_types:["image"]}});
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[textField("name","Nom de l'équipe"),fileField("logo_file","Logo de l'équipe"),textField("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[textField("team_id","Identifiant de l'équipe"),textField("name","Nouveau nom",1,false),fileField("logo_file","Nouveau logo (facultatif)"),textField("color","Couleur HEX (ex. #7657FF)",1,false)]);
     if(command==="modifier-roster") return modal("Modifier le roster","rift:roster:update",[input("team_id","Identifiant de l'équipe"),input("players","Joueurs : un pseudo par ligne",2,true)]);
@@ -314,7 +319,15 @@ async function discordInteraction(request,env) {
         if(!inserted.meta.changes)return interactionResponse(4,{content:"Un résultat a déjà été soumis pour ce match. Contacte un administrateur pour le corriger.",flags:64});
         return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation.",flags:64});
       }
-    } catch { return interactionResponse(4,{content:"Impossible de traiter la demande. Réessaie plus tard ou contacte un administrateur.",flags:64}); }
+    } catch(error) {
+      const messages={
+        logo_storage_not_configured:"Le stockage des logos n'est pas encore configuré. Préviens le staff.",
+        logo_invalid_file:"Logo refusé : envoie une image PNG, JPG ou WebP de 5 Mo maximum.",
+        logo_invalid_size:"Logo trop volumineux : 5 Mo maximum.",
+        logo_download_failed:"Discord n'a pas permis de récupérer le fichier. Réessaie avec une autre image."
+      };
+      return interactionResponse(4,{content:messages[error?.message]||"Impossible de traiter la demande. Réessaie plus tard ou contacte un administrateur.",flags:64});
+    }
   }
   return interactionResponse(4,{content:"Interaction non prise en charge.",flags:64});
 }
