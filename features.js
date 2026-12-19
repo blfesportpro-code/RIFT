@@ -52,6 +52,29 @@
     $("#communityMatch").innerHTML=matches.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.event||"Match")+'</option>').join("");
     await loadComments();
   }
+  let activeTeamConversation=null;
+  async function teamWorkspace(){
+    if(!api()?.ready||!api().user){
+      $("#myTeams").innerHTML=empty("Connecte-toi avec Discord pour retrouver tes équipes.");
+      $("#teamConversationList").innerHTML=empty("Connecte-toi pour accéder à la messagerie.");
+      $("#conversationOwnTeam").innerHTML='<option value="">Connexion requise</option>';
+      $("#conversationOtherTeam").innerHTML='<option value="">Connexion requise</option>';
+      return;
+    }
+    const [mine,conversations]=await Promise.all([api().request("/api/me/teams"),api().request("/api/team-conversations")]);
+    const teams=mine.teams||[];
+    $("#myTeams").innerHTML=teams.map(t=>'<div class="feature-row"><div><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+esc(t.primary_color||"#7657FF")+'"></span> '+esc(t.name)+'</b><small>'+esc(t.role)+' · '+esc(t.verification_status)+'</small></div><span>'+Number(t.team_points||0)+' pts équipe</span></div>').join("")||empty("Tu ne fais partie d'aucune équipe.");
+    $("#conversationOwnTeam").innerHTML='<option value="">Choisir mon équipe</option>'+teams.filter(t=>["owner","manager"].includes(t.role)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
+    const allTeams=window.RIFT_DATA?.teams||[];
+    $("#conversationOtherTeam").innerHTML='<option value="">Choisir une équipe</option>'+allTeams.filter(t=>!teams.some(m=>m.id===t.id)).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join("");
+    $("#teamConversationList").innerHTML=(conversations.conversations||[]).map(c=>'<button type="button" class="feature-row" data-open-team-conversation="'+esc(c.id)+'"><b>'+esc(c.team_a_name)+' ↔ '+esc(c.team_b_name)+'</b><small>'+esc(c.last_message||"Nouvelle conversation")+'</small></button>').join("")||empty("Aucune conversation. Tu peux en ouvrir une avec une autre équipe.");
+  }
+  async function openTeamConversation(conversationId){
+    activeTeamConversation=conversationId;
+    const data=await api().request("/api/team-conversations/"+encodeURIComponent(conversationId)+"/messages");
+    $("#teamChatMessages").innerHTML=(data.messages||[]).map(m=>'<div class="feature-row vertical"><b><span style="color:'+esc(m.primary_color||"#7657FF")+'">'+esc(m.sender_team_name)+'</span> · '+esc(m.sender_name)+'</b><p>'+esc(m.body)+'</p><small>'+new Date(m.created_at).toLocaleString("fr-FR")+'</small></div>').join("")||empty("Aucun message. Commence la conversation.");
+    $("#teamChatTitle").textContent="MESSAGES · "+(data.messages?.length||0);
+  }
   async function loadComments(){
     const matchId=$("#communityMatch")?.value;
     if(!matchId||!api()?.ready){$("#communityComments").innerHTML=empty("Aucun match sélectionné.");return;}
@@ -71,13 +94,15 @@
     if(!api()?.ready)return;
     const me=await api().request("/api/me");
     if(me.is_admin)$("#adminNav").hidden=false;
-    await Promise.all([profile(),news(),rewards(),community()]);
+    await Promise.all([profile(),news(),rewards(),community(),teamWorkspace()]);
     if(me.is_admin)await admin();
   }
   document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-team]")){e.preventDefault();e.target.click();}});
   document.addEventListener("click",async e=>{
     const buy=e.target.closest("[data-buy]"),equip=e.target.closest("[data-equip]"),claim=e.target.closest("[data-claim]"),verify=e.target.closest("[data-verify]"),validate=e.target.closest("[data-validate]"),accept=e.target.closest("[data-friend-accept]"),report=e.target.closest("[data-report-resolve]"),duelAccept=e.target.closest("[data-duel-accept]"),reaction=e.target.closest("[data-react]"),reject=e.target.closest("[data-reject]"),readNotification=e.target.closest("[data-notification-read]"),readAll=e.target.closest("[data-read-all]");
     const teamCard=e.target.closest("[data-team]");
+    const openConversation=e.target.closest("[data-open-team-conversation]");
+    if(openConversation){try{await openTeamConversation(openConversation.dataset.openTeamConversation);}catch(err){say("Conversation indisponible : "+err.message);}return;}
     if(teamCard){try{const data=api()?.ready?await api().request("/api/teams/"+encodeURIComponent(teamCard.dataset.team)):null;const team={...(window.RIFT_DATA?.teams.find(t=>t.id===teamCard.dataset.team)||{}),...(data?.team||{})};const detail=$("#teamDetail");if(team&&detail){detail.hidden=false;detail.innerHTML='<div class="panel-head"><div><div class="eyebrow">FICHE ÉQUIPE</div><h3>'+esc(team.name)+'</h3></div><button class="small-action" id="closeTeamDetail">Fermer</button></div><p>'+(team.points||0)+' points · '+(team.elo||1500)+' ELO</p><h4>ROSTER ACTUEL</h4>'+((data?.roster||[]).map(p=>'<span class="count-pill">'+esc(p.player_tag)+'</span>').join(" ")||'<p class="muted">Aucun roster publié.</p>')+'<h4>DERNIERS MATCHS</h4>'+((data?.matches||[]).map(m=>'<div class="feature-row"><b>'+esc(m.team_a_name)+' '+(m.team_a_score??"—")+' – '+(m.team_b_score??"—")+' '+esc(m.team_b_name)+'</b><small>'+new Date(m.scheduled_at).toLocaleString("fr-FR")+'</small></div>').join("")||'<p class="muted">Aucun match enregistré.</p>');detail.scrollIntoView({behavior:"smooth",block:"start"});}}catch(err){say("Fiche équipe indisponible.");}}
 
     if(e.target.id==="closeTeamDetail"){$("#teamDetail").hidden=true;return;}
@@ -96,6 +121,19 @@
       if(duelAccept){await api().request("/api/me/duels/accept",{method:"POST",body:JSON.stringify({duel_id:duelAccept.dataset.duelAccept})});say("Défi accepté.");await community();}
       if(reaction){await api().request("/api/me/reactions",{method:"POST",body:JSON.stringify({target_type:"comment",target_id:reaction.dataset.commentId,reaction:reaction.dataset.react})});say("Réaction ajoutée.");}
     }catch(err){say("Action impossible : "+err.message);}
+  });
+  $("#teamConversationForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();
+    try{
+      const data=await api().request("/api/team-conversations",{method:"POST",body:JSON.stringify({team_id:$("#conversationOwnTeam").value,other_team_id:$("#conversationOtherTeam").value})});
+      await teamWorkspace();await openTeamConversation(data.id);say("Conversation ouverte.");
+    }catch(err){say("Impossible d'ouvrir la conversation : "+err.message);}
+  });
+  $("#teamMessageForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();if(!activeTeamConversation){say("Sélectionne d'abord une conversation.");return;}
+    const field=$("#teamMessageInput"),body=field.value.trim();if(!body)return;
+    try{await api().request("/api/team-conversations/"+encodeURIComponent(activeTeamConversation)+"/messages",{method:"POST",body:JSON.stringify({body})});field.value="";await openTeamConversation(activeTeamConversation);}
+    catch(err){say("Envoi impossible : "+err.message);}
   });
   $("#newsForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const data=await api().request("/api/admin/news",{method:"POST",body:JSON.stringify({title:$("#newsTitle").value,summary:$("#newsSummary").value,body:$("#newsBody").value})});await api().request("/api/admin/news/"+encodeURIComponent(data.id)+"/publish",{method:"POST",body:"{}"});$("#newsForm").reset();say("Actualité publiée.");await news();}catch(err){say("Publication impossible : "+err.message);}});
   $("#resultCorrectionForm")?.addEventListener("submit",async e=>{e.preventDefault();try{await api().request("/api/admin/results/"+encodeURIComponent($("#correctedResultId").value.trim()),{method:"PATCH",body:JSON.stringify({score_a:Number($("#correctedScoreA").value),score_b:Number($("#correctedScoreB").value)})});say("Résultat corrigé et replacé en attente de validation.");$("#resultCorrectionForm").reset();await admin();}catch(err){say("Correction impossible : "+err.message);}});
