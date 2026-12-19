@@ -81,4 +81,4 @@ $('#globalSearch').addEventListener('input',e=>{
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#globalSearch').focus()}});
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 renderHome();renderMatches();renderTeams();renderRanking();
-if(window.RIFT_API?.ready){window.RIFT_API.sync().then(()=>{renderHome();renderMatches();renderTeams();renderRanking();window.dispatchEvent(new Event('rift:ready'));}).catch(()=>toast('API RIFT indisponible : affichage de démonstration conservé.'));}
+if(window.RIFT_API?.ready){window.RIFT_API.sync().then(()=>{renderHome();renderMatches();renderTeams();renderRanking();window.dispatchEvent(new Event('rift:ready'));}).catch(()=>toast('API RIFT indisponible : les données ne sont pas chargées.'));}
