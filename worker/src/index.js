@@ -89,6 +89,8 @@ async function authCallback(request,env) {
 async function verifyDiscord(request,env,raw) {
   const sig=request.headers.get("X-Signature-Ed25519"),timestamp=request.headers.get("X-Signature-Timestamp");
   if(!sig||!timestamp||!env.DISCORD_PUBLIC_KEY) return false;
+  const timestampSeconds=Number(timestamp);
+  if(!Number.isSafeInteger(timestampSeconds)||Math.abs(now()-timestampSeconds*1000)>5*60*1000) return false;
   try {
     const key=await crypto.subtle.importKey("raw",fromHex(env.DISCORD_PUBLIC_KEY),{name:"Ed25519"},false,["verify"]);
     return await crypto.subtle.verify({name:"Ed25519"},key,fromHex(sig),enc.encode(timestamp+raw));
