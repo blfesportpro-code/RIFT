@@ -2,9 +2,9 @@ import "dotenv/config";
 import { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } from "discord.js";
 
 const token = process.env.DISCORD_BOT_TOKEN;
-const guildId = process.env.DISCORD_GUILD_ID;
-if (!token || !guildId) {
-  throw new Error("Configuration manquante : DISCORD_BOT_TOKEN et DISCORD_GUILD_ID sont requis.");
+const guildId = process.env.DISCORD_GUILD_ID || "1583635150883913870";
+if (!token) {
+  throw new Error("Configuration manquante : DISCORD_BOT_TOKEN est requis dans bot/.env.");
 }
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
