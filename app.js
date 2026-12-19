@@ -10,9 +10,9 @@ function matchStatus(m){if(m.status==='live')return 'live';if(m.status==='done'|
 function matchDate(m){const d=new Date(m.startAt);return new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'short'}).format(d)+' · '+new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit'}).format(d)}
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
 function renderHome(){
- $('#homeMatches').innerHTML=[...matches].sort((a,b)=>new Date(a.startAt)-new Date(b.startAt)).slice(0,3).map(m=>{let a=team(m.a),b=team(m.b);return `<div class="match-row"><div class="team-inline">${logo(a)}<b>${escHTML(a.name)}</b></div><div class="vs">VS</div><div class="team-inline right"><b>${escHTML(b.name)}</b>${logo(b)}</div><div class="match-time"><b>${matchDate(m).split(' · ')[1]}</b>${matchDate(m).split(' · ')[0]}</div></div>`}).join('');
- $('#homeRanking').innerHTML=teams.slice(0,4).map((t,i)=>`<div class="rank-mini-row"><span class="rank-num">${String(i+1).padStart(2,'0')}</span><div><b>${escHTML(t.name)}</b><small>${t.w} V · ${t.d} D</small></div><span class="rank-points">${t.points} pts</span></div>`).join('');
- $('#featuredTeams').innerHTML=teams.slice(0,3).map(t=>`<div class="featured-team">${logo(t)}<div><b>${escHTML(t.name)}</b><small>${t.elo} ELO</small></div></div>`).join('');
+ $('#homeMatches').innerHTML=matches.length?[...matches].sort((a,b)=>new Date(a.startAt)-new Date(b.startAt)).slice(0,3).map(m=>{let a=team(m.a),b=team(m.b);return `<div class="match-row"><div class="team-inline">${logo(a)}<b>${escHTML(a.name)}</b></div><div class="vs">VS</div><div class="team-inline right"><b>${escHTML(b.name)}</b>${logo(b)}</div><div class="match-time"><b>${matchDate(m).split(' · ')[1]}</b>${matchDate(m).split(' · ')[0]}</div></div>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH PROGRAMMÉ</h3><p>Les rencontres publiées apparaîtront ici.</p></div>';
+ $('#homeRanking').innerHTML=teams.length?teams.slice(0,4).map((t,i)=>`<div class="rank-mini-row"><span class="rank-num">${String(i+1).padStart(2,'0')}</span><div><b>${escHTML(t.name)}</b><small>${t.w} V · ${t.d} D</small></div><span class="rank-points">${t.points} pts</span></div>`).join(''):'<div class="empty-state"><p>Le classement apparaîtra après les premiers résultats validés.</p></div>';
+ $('#featuredTeams').innerHTML=teams.length?teams.slice(0,3).map(t=>`<div class="featured-team">${logo(t)}<div><b>${escHTML(t.name)}</b><small>${t.elo} ELO</small></div></div>`).join(''):'<div class="empty-state"><p>Les équipes vérifiées apparaîtront ici.</p></div>';
 }
 function renderMatches(){
  let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='live'&&matchStatus(m)==='live')||(activeFilter==='done'&&matchStatus(m)==='done'));
@@ -29,7 +29,7 @@ function renderRanking(){
  let sorted=[...teams].sort((a,b)=>rankMode==='points'?b.points-a.points:b.elo-a.elo);
  $('#rankingTitle').textContent=rankMode==='points'?'CLASSEMENT GÉNÉRAL':'CLASSEMENT ELO';
  $('#scoreHead').textContent=rankMode==='points'?'POINTS':'ELO';
- $('#rankingBody').innerHTML=sorted.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><div class="table-team">${logo(t)}<b>${escHTML(t.name)}</b></div></td><td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.diff>0?'+':''}${t.diff}</td><td class="score-cell">${rankMode==='points'?t.points+' pts':t.elo}</td></tr>`).join('');
+ $('#rankingBody').innerHTML=sorted.length?sorted.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td><div class="table-team">${logo(t)}<b>${escHTML(t.name)}</b></div></td><td>${t.m}</td><td>${t.w}</td><td>${t.d}</td><td>${t.diff>0?'+':''}${t.diff}</td><td class="score-cell">${rankMode==='points'?t.points+' pts':t.elo}</td></tr>`).join(''):'<tr><td colspan="7">Aucun résultat officiel pour le moment.</td></tr>';
 }
 function navigate(page){
  qsa('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
