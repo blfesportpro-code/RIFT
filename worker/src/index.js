@@ -89,7 +89,24 @@ async function session(request,env) {
 function safeHttpsUrl(value){try{const url=new URL(String(value));return url.protocol==="https:"?url.toString():null;}catch{return null;}}
 function requireUser(user) { if(!user) throw Object.assign(new Error("authentication_required"),{status:401}); if(user.is_suspended) throw Object.assign(new Error("account_suspended"),{status:403}); }
 function isAdmin(user,env) { return !!user && (String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).includes(user.discord_id)); }
-async function discordMessage(env,content){if(!env.DISCORD_BOT_TOKEN||!env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID)return;try{await fetch("https://discord.com/api/v10/channels/"+env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID+"/messages",{method:"POST",headers:{"authorization":"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify({content:String(content).slice(0,1900)})});}catch{}}
+async function discordMessage(env,content){
+  if(!env.DISCORD_BOT_TOKEN)return;
+  const headers={"authorization":"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"};
+  const payload=JSON.stringify({content:String(content).slice(0,1900)});
+  try {
+    if(env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID) {
+      const sent=await fetch("https://discord.com/api/v10/channels/"+env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID+"/messages",{method:"POST",headers,body:payload});
+      if(sent.ok)return;
+    }
+    if(!env.DISCORD_GUILD_ID)return;
+    const list=await fetch("https://discord.com/api/v10/guilds/"+env.DISCORD_GUILD_ID+"/channels",{headers:{"authorization":"Bot "+env.DISCORD_BOT_TOKEN}});
+    if(!list.ok)return;
+    const channels=await list.json();
+    const target=channels.find(channel=>channel.name==="resultats-officiels"&&channel.type===0)
+      ||channels.find(channel=>channel.name==="annonces"&&channel.type===0);
+    if(target)await fetch("https://discord.com/api/v10/channels/"+target.id+"/messages",{method:"POST",headers,body:payload});
+  } catch {}
+}
 async function discordFetch(path,options={}) {
   return fetch("https://discord.com/api/v10"+path,options);
 }
