@@ -30,8 +30,6 @@ const structure = [
   { category: "🔒・ESPACE STAFF", access: "staff", channels: ["staff-chat", "tickets-staff", "signalements-prives", "logs-moderation", "administration"] }
 ];
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-
 async function ensureRole(guild, definition) {
   let role = guild.roles.cache.find(item => item.name === definition.name);
   if (!role) {
