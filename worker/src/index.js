@@ -585,7 +585,7 @@ export default {
  async fetch(request,env) {
   const url=new URL(request.url),origin=cors(request,env)||{};
   if(["POST","PUT","PATCH","DELETE"].includes(request.method)&&request.headers.get("Origin")&&request.headers.get("Origin")!==env.SITE_ORIGIN)return json({error:"origin_not_allowed"},403);
-  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...origin,"access-control-allow-methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","access-control-allow-headers":"Content-Type","access-control-max-age":"86400"}});
+  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...origin,"access-control-allow-methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","access-control-allow-headers":"Content-Type, Authorization","access-control-max-age":"86400"}});
   try {
    if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
    if(url.pathname==="/auth/discord/callback"&&request.method==="GET")return authCallback(request,env);
