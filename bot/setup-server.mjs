@@ -3,146 +3,124 @@ import { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } from "dis
 
 const token = process.env.DISCORD_BOT_TOKEN;
 const guildId = process.env.DISCORD_GUILD_ID || "1583635150883913870";
-if (!token) throw new Error("Configuration manquante : DISCORD_BOT_TOKEN est requis.");
+if (!token) throw new Error("DISCORD_BOT_TOKEN manquant.");
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-
-const roleDefinitions = [
-  { name: "👑 Direction RIFT", color: 0xf1c40f },
-  { name: "🛡️ Responsable", color: 0xe67e22 },
-  { name: "🔨 Modérateur", color: 0xe74c3c },
-  { name: "🎫 Support", color: 0x3498db },
-  { name: "🏆 Responsable équipes", color: 0x9b59b6 },
-  { name: "🎮 Capitaine", color: 0x2ecc71 },
-  { name: "👥 Joueur", color: 0x95a5a6 },
-  { name: "🌱 Nouveau membre", color: 0x7f8c8d }
+const roles = [
+  ["Direction RIFT", 0xf1c40f],
+  ["Responsable", 0xe67e22],
+  ["Modérateur", 0xe74c3c],
+  ["Support", 0x3498db],
+  ["Responsable équipes", 0x9b59b6],
+  ["Membre", 0x2ecc71],
+  ["Nouveau membre", 0x95a5a6],
+  ["Intérêt • Équipes", 0x5865f2],
+  ["Intérêt • Compétition", 0xeb459e],
+  ["Intérêt • Communauté", 0x57f287],
+  ["Intérêt • Actualités", 0xfee75c]
+];
+const groups = [
+  {name:"🚪・ARRIVÉE", kind:"gate", channels:["bienvenue","reglement","choisir-mes-interets"]},
+  {name:"📢・INFORMATIONS", kind:"member", channels:["annonces","nouveautes","faq"]},
+  {name:"📚・GUIDES", kind:"member", channels:["guide-rift","guide-profils","guide-equipes","guide-matchs-statistiques","guide-personnalisation"]},
+  {name:"👥・COMMUNAUTÉ", kind:"community", channels:["discussion","presentations","entraide","clips-medias"]},
+  {name:"🏆・ÉQUIPES", kind:"teams", channels:["creer-une-equipe","recrutement","recherche-de-joueurs","gestion-des-effectifs"]},
+  {name:"🎮・COMPÉTITION", kind:"competition", channels:["calendrier-matchs","resultats-officiels","evenements"]},
+  {name:"🎨・PERSONNALISATION", kind:"member", channels:["recompenses-cosmetiques","idees-personnalisation"]},
+  {name:"🛟・ASSISTANCE", kind:"member", channels:["ouvrir-un-ticket","signaler-un-bug","suggestions"]},
+  {name:"🔒・STAFF", kind:"staff", channels:["staff-chat","tickets-staff","signalements","logs","administration"]}
+];
+const descriptions = {
+  bienvenue:"Bienvenue sur RIFT. Lis le règlement puis accepte-le pour accéder au serveur.",
+  reglement:"Lis les règles de la communauté. Le bouton d'acceptation est publié ci-dessous.",
+  "choisir-mes-interets":"Après avoir accepté le règlement, choisis les sujets qui t'intéressent. Tu pourras modifier tes choix.",
+  annonces:"Annonces officielles de RIFT. Salon réservé au staff pour publier.",
+  nouveautes:"Nouveautés du site, du serveur et des fonctionnalités RIFT.",
+  "creer-une-equipe":"Connecte ton compte Discord au site puis utilise la commande /inscrire-equipe.",
+  recrutement:"Les équipes présentent ici leurs recherches de joueurs.",
+  "gestion-des-effectifs":"Commandes RIFT pour gérer les rosters, selon les droits de ton équipe.",
+  "calendrier-matchs":"Matchs programmés. La publication passe par les commandes RIFT.",
+  "resultats-officiels":"Résultats confirmés et annonces officielles des matchs.",
+  "ouvrir-un-ticket":"Ouvre une demande privée avec le bot de tickets externe installé sur le serveur."
+};
+const welcomeText = "👋 **Bienvenue sur RIFT !**\n\nRIFT rassemble les joueurs Rocket League, les équipes et la communauté.\n\n**Pour commencer :**\n1. Lis intégralement #reglement.\n2. Clique sur **J'accepte le règlement**.\n3. Choisis ensuite tes centres d'intérêt dans #choisir-mes-interets.\n\nLes autres catégories resteront invisibles tant que tu n'auras pas accepté le règlement.";
+const rulesText = "📜 **RÈGLEMENT RIFT**\n\n1. Respecte tous les membres. Aucun harcèlement, insulte discriminatoire ou intimidation.\n2. Pas de spam, publicité non autorisée, flood ou contenu inapproprié.\n3. Pas de triche, usurpation, faux résultats ou tentative de perturber les services.\n4. Utilise les salons adaptés et respecte les consignes des responsables.\n5. Protège tes données : ne partage jamais de mot de passe, token ou information privée.\n6. Les décisions de modération peuvent être contestées via le support, sans agressivité.\n7. Les fonctionnalités RIFT sont communautaires : aucun pari, mise ou pronostic rémunéré.\n\nEn cliquant sur le bouton ci-dessous, tu confirmes avoir lu et accepté ces règles.";
+const interestText = "✨ **PERSONNALISE TON ESPACE RIFT**\n\nChoisis les thèmes que tu souhaites voir. Tu peux sélectionner plusieurs options et modifier tes choix plus tard.\n\n• Équipes : création, recrutement et rosters.\n• Compétition : matchs, résultats et événements.\n• Communauté : discussions, entraide et clips.\n• Actualités : annonces et nouveautés.";
+const interestOptions = [
+  {label:"Équipes & recrutement",value:"teams",description:"Créer ou rejoindre une équipe"},
+  {label:"Compétition & matchs",value:"competition",description:"Calendrier, résultats et événements"},
+  {label:"Communauté",value:"community",description:"Discussions, entraide et clips"},
+  {label:"Actualités RIFT",value:"news",description:"Annonces et nouveautés"}
 ];
 
-const structure = [
-  { category: "🚀・ACCUEIL", access: "public", channels: ["bienvenue", "reglement", "commencer-ici", "annonces", "nouveautes", "faq"] },
-  { category: "📚・GUIDES RIFT", access: "public", channels: ["guide-du-site", "guide-des-profils", "guide-des-equipes", "guide-des-statistiques", "guide-de-la-boutique", "tutoriels"] },
-  { category: "🎫・ASSISTANCE", access: "public", channels: ["ouvrir-un-ticket", "suivi-assistance", "signaler-un-bug", "suggestions"] },
-  { category: "👥・COMMUNAUTÉ", access: "public", channels: ["discussion", "presentations", "recherche-de-joueurs", "clips-et-medias", "entraide"] },
-  { category: "🏆・ÉQUIPES", access: "public", channels: ["creer-une-equipe", "recrutement", "gestion-des-effectifs", "calendrier-des-matchs", "resultats-des-matchs"] },
-  { category: "🎉・VIE RIFT", access: "public", channels: ["activites-communautaires", "recompenses", "personnalisation", "sondages"] },
-  { category: "🔒・ESPACE STAFF", access: "staff", channels: ["staff-chat", "tickets-staff", "signalements-prives", "logs-moderation", "administration"] }
-];
-
-const allowedCategoryNames = new Set(structure.map(item => item.category));
-const allowedChannelNames = new Set(structure.flatMap(item => item.channels));
-
-async function ensureRole(guild, definition) {
-  let role = guild.roles.cache.find(item => item.name === definition.name);
-  if (!role) {
-    role = await guild.roles.create({
-      name: definition.name,
-      color: definition.color,
-      permissions: [],
-      reason: "Mise en place des rôles RIFT"
+async function deleteOldStructure(guild) {
+  await guild.channels.fetch();
+  const channels = [...guild.channels.cache.values()];
+  for (const channel of channels) {
+    await channel.delete("Reconstruction complète du serveur RIFT").catch(error => {
+      throw new Error("Impossible de supprimer le salon " + channel.name + " : " + error.message);
     });
-    console.log("Rôle créé :", definition.name);
-  } else {
-    await role.edit({ color: definition.color, reason: "Mise à jour de la couleur du rôle RIFT" });
-    console.log("Rôle conservé :", definition.name);
   }
-  return role;
+  await guild.roles.fetch();
+  const customRoles = [...guild.roles.cache.values()]
+    .filter(role => role.id !== guild.id && !role.managed);
+  for (const role of customRoles) {
+    await role.delete("Reconstruction complète des rôles RIFT").catch(error => {
+      throw new Error("Impossible de supprimer le rôle " + role.name + " : " + error.message);
+    });
+  }
 }
-
-async function ensureCategory(guild, definition, roleMap) {
-  const overwrites = [
-    { id: guild.roles.everyone.id, allow: definition.access === "public" ? [PermissionFlagsBits.ViewChannel] : [], deny: definition.access === "public" ? [] : [PermissionFlagsBits.ViewChannel] }
-  ];
-  if (definition.access === "public") overwrites[0].allow.push(PermissionFlagsBits.ReadMessageHistory);
-  if (definition.access === "staff") {
-    for (const name of ["👑 Direction RIFT", "🛡️ Responsable", "🔨 Modérateur", "🎫 Support"]) {
-      overwrites.push({ id: roleMap.get(name).id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.SendMessages] });
-    }
-  }
-  let category = guild.channels.cache.find(item => item.type === ChannelType.GuildCategory && item.name === definition.category);
-  if (!category) {
-    category = await guild.channels.create({ name: definition.category, type: ChannelType.GuildCategory, permissionOverwrites: overwrites, reason: "Structure RIFT" });
-    console.log("Catégorie créée :", definition.category);
-  } else {
-    await category.permissionOverwrites.set(overwrites, "Mise à jour des permissions de la catégorie RIFT");
-  }
-  return category;
+async function createRole(guild, [name,color]) {
+  return guild.roles.create({name,color,permissions:[],reason:"Nouvelle organisation RIFT"});
 }
-
-const channelGuides = {
-  "bienvenue": "Bienvenue sur RIFT !\n\nRIFT rassemble les joueurs Rocket League, les équipes et les personnes qui souhaitent rejoindre la communauté. Commence par lire #reglement, puis suis #commencer-ici.",
-  "commencer-ici": "🚀 **Bien commencer sur RIFT**\n1. Lis #reglement et consulte #faq.\n2. Connecte ton compte Discord sur le site RIFT : https://blfesportpro-code.github.io/RIFT/\n3. Complète ton profil.\n4. Pour rejoindre une équipe, consulte #recherche-de-joueurs ou #recrutement.\n5. Pour créer et gérer une équipe, utilise les commandes RIFT disponibles sur Discord.\n6. Les équipes, effectifs et matchs validés sont affichés sur le site.",
-  "reglement": "📜 **Règlement RIFT**\n• Respecte les membres et le staff.\n• Pas d'insultes, harcèlement, spam ou publicité non autorisée.\n• Pas de triche, usurpation ou faux résultats.\n• Utilise les salons adaptés et donne des informations exactes.\n• Respecte les décisions de modération ; contacte le support en cas de problème.\n• Les fonctionnalités RIFT sont communautaires : aucun pari ni mise d'argent.",
-  "faq": "❓ **FAQ RIFT**\n**Comment me connecter ?** Utilise le bouton Discord sur le site.\n**Comment créer une équipe ?** Lie d'abord ton compte puis utilise la commande RIFT de création d'équipe.\n**Pourquoi mon équipe est-elle en attente ?** Elle doit être vérifiée par le staff.\n**Comment publier un résultat ?** Utilise la commande prévue après le match ; le résultat peut nécessiter une validation.\n**Un problème ?** Ouvre un ticket avec le bot de support installé sur ce serveur.",
-  "guide-du-site": "🌐 **Guide du site**\nConnecte-toi avec Discord, complète ton profil, retrouve les équipes, consulte les rosters, les matchs, les résultats officiels et les statistiques. Les données d'équipe sont synchronisées depuis les actions validées sur Discord.",
-  "guide-des-profils": "👤 **Guide des profils**\nConnecte ton Discord sur le site RIFT. Vérifie ton pseudo et ton avatar, puis complète ta bio et tes informations publiques. Ne partage jamais de mot de passe ni de jeton de connexion.",
-  "guide-des-equipes": "🏆 **Guide des équipes**\n1. Connecte ton compte Discord au site.\n2. Utilise la commande RIFT de création d'équipe.\n3. Renseigne un nom et les informations demandées.\n4. Attends la vérification du staff.\n5. Le capitaine ou les membres autorisés peuvent ensuite gérer le roster selon leurs droits.",
-  "guide-des-statistiques": "📊 **Guide des statistiques**\nLes statistiques du site sont calculées à partir des matchs et résultats enregistrés. Un résultat envoyé peut rester en attente jusqu'à sa validation. Seuls les résultats officiels doivent servir de référence.",
-  "guide-de-la-boutique": "🎨 **Guide de la personnalisation**\nLes éléments cosmétiques et récompenses communautaires servent à personnaliser ton profil. Les points ne sont pas liés à des pronostics ou à des mises.",
-  "ouvrir-un-ticket": "🎫 **Besoin d'aide ?**\nUtilise le panneau ou la commande du bot de tickets installé sur le serveur pour ouvrir une demande privée. Choisis la bonne catégorie et donne le maximum de détails. Ne publie jamais d'informations personnelles ou de codes secrets ici.",
-  "suivi-assistance": "📨 Les demandes privées sont suivies dans les salons créés par le bot de tickets. Pour ajouter une information, réponds directement dans ton ticket.",
-  "signaler-un-bug": "🐞 Décris le problème, les étapes pour le reproduire, la page concernée et le résultat attendu. N'envoie jamais de mot de passe, token ou donnée privée.",
-  "suggestions": "💡 Propose une amélioration de RIFT en expliquant le besoin et le bénéfice pour la communauté. Reste constructif.",
-  "creer-une-equipe": "🏆 **Créer une équipe RIFT**\nConnecte ton compte Discord au site puis utilise la commande RIFT de création d'équipe. Remplis les champs du formulaire. L'équipe sera créée dans RIFT et pourra être soumise à vérification. Ne crée pas de doublons.",
-  "gestion-des-effectifs": "👥 La gestion du roster est réservée aux membres disposant des droits nécessaires dans leur équipe. Utilise la commande RIFT dédiée pour mettre à jour l'effectif.",
-  "calendrier-des-matchs": "📅 Les matchs programmés et leur format sont consultables ici et sur le site. Vérifie les équipes, la date et le format avant de jouer.",
-  "resultats-des-matchs": "🏁 Après un match, transmets le résultat avec la commande RIFT prévue. Le staff peut le vérifier avant publication comme résultat officiel.",
-  "recherche-de-joueurs": "🎮 Pour trouver une équipe, indique ton rang, ton rôle, tes disponibilités et ce que tu recherches. Ne partage pas d'informations personnelles.",
-  "recrutement": "📣 Les capitaines peuvent publier leurs besoins : rang recherché, rôle, niveau d'activité et critères de recrutement."
-};
-const channelTopics = {
-  "ouvrir-un-ticket": "Ouvre une demande privée avec le bot de tickets du serveur.",
-  "creer-une-equipe": "Guide et commandes RIFT pour créer une équipe.",
-  "resultats-des-matchs": "Résultats transmis et validation des matchs RIFT.",
-  "recherche-de-joueurs": "Trouver une équipe ou des coéquipiers."
-};
-
-async function ensureTextChannel(guild, name, parentId) {
-  let channel = guild.channels.cache.find(item => item.type === ChannelType.GuildText && item.name === name && item.parentId === parentId);
-  if (!channel) {
-    channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: parentId, topic: channelTopics[name] || undefined, reason: "Structure RIFT" });
-    console.log("Salon créé :", name);
-  }
-  if (channelTopics[name] && channel.topic !== channelTopics[name]) {
-    await channel.setTopic(channelTopics[name], "Description des salons RIFT");
-  }
-  const guide = channelGuides[name];
-  if (guide) {
-    const marker = "<!-- RIFT_GUIDE:" + name + " -->";
-    const recent = await channel.messages.fetch({ limit: 30 });
-    if (!recent.some(message => message.author.id === client.user.id && message.content.includes(marker))) {
-      const posted = await channel.send(marker + "\n" + guide);
-      await posted.pin().catch(() => {});
-    }
-  }
-  return channel;
+async function sendPanel(channel, content, components) {
+  const marker = "RIFT_ONBOARDING_PANEL";
+  const recent = await channel.messages.fetch({limit:30});
+  if (recent.some(message => message.author.id === client.user.id && message.content.includes(marker))) return;
+  await channel.send({content:marker + "\\n" + content,components});
 }
-
 client.once("ready", async () => {
   try {
     const guild = await client.guilds.fetch(guildId);
-    await guild.channels.fetch();
-    await guild.roles.fetch();
-
+    await deleteOldStructure(guild);
     const roleMap = new Map();
-    for (const definition of roleDefinitions) {
-      roleMap.set(definition.name, await ensureRole(guild, definition));
-    }
-
-    for (const definition of structure) {
-      const category = await ensureCategory(guild, definition, roleMap);
-      for (const channelName of definition.channels) {
-        await ensureTextChannel(guild, channelName, category.id);
+    for (const definition of roles) roleMap.set(definition[0],await createRole(guild,definition));
+    const everyone = guild.roles.everyone;
+    const staffNames = ["Direction RIFT","Responsable","Modérateur","Support","Responsable équipes"];
+    const interestRole = {teams:"Intérêt • Équipes",competition:"Intérêt • Compétition",community:"Intérêt • Communauté",news:"Intérêt • Actualités"};
+    const categoryMap = new Map();
+    for (const group of groups) {
+      const overwrites = [{id:everyone.id,deny:[PermissionFlagsBits.ViewChannel]}];
+      if (group.kind === "gate") overwrites[0] = {id:everyone.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory],deny:[PermissionFlagsBits.SendMessages]};
+      if (group.kind === "member") overwrites.push({id:roleMap.get("Membre").id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
+      if (group.kind === "community" || group.kind === "teams" || group.kind === "competition") {
+        overwrites.push({id:roleMap.get("Membre").id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory]});
+        const key = group.kind === "community" ? "community" : group.kind === "teams" ? "teams" : "competition";
+        overwrites.push({id:roleMap.get(interestRole[key]).id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
+      }
+      if (group.kind === "staff") {
+        for (const name of staffNames) overwrites.push({id:roleMap.get(name).id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.SendMessages]});
+      }
+      const category = await guild.channels.create({name:group.name,type:ChannelType.GuildCategory,permissionOverwrites:overwrites,reason:"Nouvelle organisation RIFT"});
+      categoryMap.set(group.name,category);
+      for (const channelName of group.channels) {
+        const channel = await guild.channels.create({
+          name:channelName,type:ChannelType.GuildText,parent:category.id,
+          topic:descriptions[channelName] || "Espace RIFT : respecte le règlement et reste dans le sujet.",
+          reason:"Nouvelle organisation RIFT"
+        });
+        if (channelName === "bienvenue") await channel.send(welcomeText);
+        if (channelName === "reglement") await sendPanel(channel,rulesText,[{type:1,components:[{type:2,style:3,label:"J'accepte le règlement",custom_id:"rift:accept_rules"}]}]);
+        if (channelName === "choisir-mes-interets") await sendPanel(channel,interestText,[{type:1,components:[{type:3,custom_id:"rift:interests",placeholder:"Choisis tes centres d'intérêt",min_values:0,max_values:4,options:interestOptions}]}]);
+        if (channelName === "ouvrir-un-ticket") await channel.send("🎫 Utilise le panneau du bot de tickets externe pour créer une demande privée.");
       }
     }
-
-
-    console.log("Structure RIFT et guides de démarrage appliqués. Aucun ancien salon, catégorie ou rôle n’est supprimé.");
+    const rulesChannel = guild.channels.cache.find(c=>c.name==="reglement");
+    const interestChannel = guild.channels.cache.find(c=>c.name==="choisir-mes-interets");
+    console.log("RIFT reconstruit. Salons:",groups.reduce((n,g)=>n+g.channels.length,0),"Rôles:",roles.length,"Règlement:",rulesChannel?.id,"Intérêts:",interestChannel?.id);
   } catch (error) {
-    console.error("Échec de la configuration RIFT :", error);
+    console.error("Échec de la reconstruction RIFT :",error);
     process.exitCode = 1;
-  } finally {
-    client.destroy();
-  }
+  } finally { client.destroy(); }
 });
-
 client.login(token);
