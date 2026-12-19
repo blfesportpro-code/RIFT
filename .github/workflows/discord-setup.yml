@@ -21,7 +21,9 @@ jobs:
           node-version: 20
       - name: Install bot dependencies
         run: npm install --no-audit --no-fund
-      - name: Apply Discord server structure and permissions
+      - name: Validate Discord rebuild script
+        run: node --check setup-server.mjs
+      - name: Rebuild Discord server (deletes old channels and unmanaged roles)
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: "1583635150883913870"
