@@ -110,29 +110,27 @@ async function discordMessage(env,content,preferredChannel="resultats-officiels"
 async function discordFetch(path,options={}) {
   return fetch("https://discord.com/api/v10"+path,options);
 }
+function bytesToBase64(bytes) {
+  let binary="";
+  for(let offset=0;offset<bytes.length;offset+=0x8000) binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+  return btoa(binary);
+}
 async function storeTeamLogo(env, attachment, requestUrl) {
   if(!attachment) return null;
-  if(!env.ASSETS) throw Object.assign(new Error("logo_storage_not_configured"),{status:503});
-  const allowedTypes=new Set(["image/png","image/jpeg","image/webp"]);
-  const type=String(attachment.content_type||"").split(";")[0].toLowerCase();
-  const size=Number(attachment.size||0);
-  if(!allowedTypes.has(type)||!Number.isFinite(size)||size<1||size>5*1024*1024) throw Object.assign(new Error("logo_invalid_file"),{status:400});
+  const allowedTypes=new Set(["image/png","image/jpeg","image/webp"]),type=String(attachment.content_type||"").split(";")[0].toLowerCase(),size=Number(attachment.size||0),maxBytes=1024*1024;
+  if(!allowedTypes.has(type)||!Number.isFinite(size)||size<1||size>maxBytes) throw Object.assign(new Error("logo_invalid_file"),{status:400});
   let source;
   try { source=new URL(attachment.url); } catch { throw Object.assign(new Error("logo_invalid_url"),{status:400}); }
   if(source.protocol!=="https:"||!["cdn.discordapp.com","media.discordapp.net"].includes(source.hostname)) throw Object.assign(new Error("logo_invalid_source"),{status:400});
   const response=await fetch(source.toString(),{redirect:"error"});
   if(!response.ok) throw Object.assign(new Error("logo_download_failed"),{status:502});
-  const bytes=await response.arrayBuffer();
-  if(bytes.byteLength<1||bytes.byteLength>5*1024*1024) throw Object.assign(new Error("logo_invalid_size"),{status:400});
-  const signature=new Uint8Array(bytes.slice(0,12));
-  const isPng=signature.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>signature[i]===v);
-  const isJpeg=signature.length>=3&&signature[0]===255&&signature[1]===216&&signature[2]===255;
-  const isWebp=signature.length>=12&&String.fromCharCode(...signature.slice(0,4))==="RIFF"&&String.fromCharCode(...signature.slice(8,12))==="WEBP";
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if(bytes.byteLength<1||bytes.byteLength>maxBytes) throw Object.assign(new Error("logo_invalid_size"),{status:400});
+  const signature=bytes.subarray(0,12),isPng=signature.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>signature[i]===v),isJpeg=signature.length>=3&&signature[0]===255&&signature[1]===216&&signature[2]===255,isWebp=signature.length>=12&&String.fromCharCode(...signature.slice(0,4))==="RIFF"&&String.fromCharCode(...signature.slice(8,12))==="WEBP";
   if(!(type==="image/png"&&isPng)&&!(type==="image/jpeg"&&isJpeg)&&!(type==="image/webp"&&isWebp)) throw Object.assign(new Error("logo_invalid_file"),{status:400});
-  const extension=type==="image/png"?"png":type==="image/jpeg"?"jpg":"webp";
-  const key="team-logos/"+crypto.randomUUID()+"."+extension;
-  await env.ASSETS.put(key,bytes,{httpMetadata:{contentType:type,cacheControl:"public, max-age=31536000, immutable"}});
-  return new URL("/media/"+key,requestUrl).toString();
+  const logoId=crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO team_logos(id,data_base64,content_type,created_at) VALUES(?,?,?,?)").bind(logoId,bytesToBase64(bytes),type,now()).run();
+  return new URL("/media/team-logos/"+logoId,requestUrl).toString();
 }
 async function authStart(request,env) {
   if(!env.DISCORD_CLIENT_ID||!env.DISCORD_CLIENT_SECRET||!env.SESSION_SECRET) return json({error:"oauth_not_configured"},503);
@@ -277,7 +275,7 @@ async function discordInteraction(request,env) {
       if(name==="rift:team:update") {
         const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
         if(!membership&&!isAdmin(user,env)) return interactionResponse(4,{content:"Tu n'as pas les droits pour modifier cette équipe.",flags:64});
-        const logoUrl=await storeTeamLogo(env,logoAttachment);
+        const logoUrl=await storeTeamLogo(env,logoAttachment,request.url);
         await env.DB.prepare("UPDATE teams SET name=COALESCE(NULLIF(?,''),name),logo_url=COALESCE(NULLIF(?,''),logo_url),primary_color=CASE WHEN ? GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]' THEN upper(?) ELSE primary_color END,updated_at=? WHERE id=?").bind((fields.name||"").trim(),logoUrl||"",fields.color||"",fields.color||"",timestamp,fields.team_id).run();
         return interactionResponse(4,{content:"Équipe mise à jour.",flags:64});
       }
@@ -647,16 +645,13 @@ export default {
    if(url.pathname==="/auth/discord"&&request.method==="GET")return authStart(request,env);
    if(url.pathname==="/auth/discord/callback"&&request.method==="GET")return authCallback(request,env);
    if(url.pathname==="/discord/interactions"&&request.method==="POST")return discordInteraction(request,env);
-   if(request.method==="GET"&&url.pathname.startsWith("/media/")) {
-     const key=url.pathname.slice("/media/".length);
-     if(!env.ASSETS||!/^team-logos\/[a-f0-9-]+\.(png|jpg|webp)$/.test(key))return new Response("Not found",{status:404});
-     const object=await env.ASSETS.get(key);
-     if(!object)return new Response("Not found",{status:404});
-     const headers=new Headers();
-     object.writeHttpMetadata(headers);
-     headers.set("cache-control","public, max-age=31536000, immutable");
-     headers.set("x-content-type-options","nosniff");
-     return new Response(object.body,{headers});
+   const logoMedia=url.pathname.match(/^\/media\/team-logos\/([a-f0-9-]+)$/);
+   if(request.method==="GET"&&logoMedia) {
+     const logo=await env.DB.prepare("SELECT data_base64,content_type FROM team_logos WHERE id=?").bind(logoMedia[1]).first();
+     if(!logo)return new Response("Not found",{status:404});
+     const binary=atob(logo.data_base64),bytes=new Uint8Array(binary.length);
+     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+     return new Response(bytes,{headers:{"content-type":logo.content_type,"cache-control":"public, max-age=31536000, immutable","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox"}});
    }
    const response=await api(request,env,url);
    const headers=new Headers(response.headers);for(const [k,v] of Object.entries(origin))headers.set(k,v);
