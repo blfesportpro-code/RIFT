@@ -43,6 +43,37 @@ const descriptions = {
   "resultats-officiels":"Résultats confirmés et annonces officielles des matchs.",
   "ouvrir-un-ticket":"Ouvre une demande privée avec le bot de tickets externe installé sur le serveur."
 };
+const channelMessages = {
+  "annonces":"📢 **Annonces officielles**\nLes informations importantes et décisions de RIFT seront publiées ici par l'équipe.",
+  "nouveautes":"🆕 **Nouveautés RIFT**\nRetrouve ici les mises à jour du site, du Discord et des fonctionnalités.",
+  "faq":"❔ **Questions fréquentes**\nPour te connecter, utilise le bouton Discord du site. Pour créer une équipe, lie ton compte puis utilise /inscrire-equipe. Les résultats peuvent nécessiter une validation du staff. Pour un problème, ouvre un ticket.",
+  "guide-rift":"🌐 **Utiliser RIFT**\nConnecte ton Discord sur le site, complète ton profil, puis retrouve les équipes, rosters, matchs et résultats officiels.",
+  "guide-profils":"👤 **Profils**\nConnecte ton compte Discord au site. Complète ta bio et tes informations publiques. Ne partage jamais de mot de passe ni de token.",
+  "guide-equipes":"🏆 **Équipes**\nUtilise /inscrire-equipe pour proposer une équipe. Après vérification, les responsables peuvent modifier l'équipe et le roster avec les commandes RIFT autorisées.",
+  "guide-matchs-statistiques":"📊 **Matchs et statistiques**\nLes matchs programmés et résultats officiels alimentent les statistiques. Un résultat transmis peut rester en attente de validation.",
+  "guide-personnalisation":"🎨 **Personnalisation**\nDécouvre les éléments cosmétiques et les options de profil disponibles sur RIFT. Les points communautaires ne sont pas liés à des pronostics ou à des mises.",
+  "discussion":"💬 Échange avec les membres dans le respect du règlement. Utilise les salons spécialisés pour les demandes précises.",
+  "presentations":"👋 Présente-toi : ton pseudo, ton rang Rocket League, tes objectifs et ce que tu recherches.",
+  "entraide":"🤝 Pose tes questions et aide les autres membres. Reste bienveillant et précis.",
+  "clips-medias":"🎬 Partage tes clips, créations et contenus liés à Rocket League et à RIFT.",
+  "creer-une-equipe":"🏆 Pour créer une équipe, connecte ton compte Discord sur le site puis utilise /inscrire-equipe. Ta demande sera soumise à vérification.",
+  "recrutement":"📣 Les capitaines peuvent publier le rang recherché, le rôle, les disponibilités et les conditions de recrutement.",
+  "recherche-de-joueurs":"🎮 Joueurs : indique ton rang, ton rôle, tes disponibilités et le type d'équipe recherché.",
+  "gestion-des-effectifs":"👥 Les responsables d'équipe peuvent utiliser /modifier-roster. Seuls les membres autorisés peuvent modifier l'effectif.",
+  "calendrier-matchs":"📅 Les matchs programmés sont annoncés ici et consultables sur le site. Les responsables autorisés utilisent /nouveau-match.",
+  "resultats-officiels":"🏁 Les résultats officiels et validations seront annoncés ici. Pour transmettre un score, utilise /resultat-match ou le format RIFT prévu.",
+  "evenements":"🎉 Les événements communautaires RIFT seront annoncés ici. Consulte les règles propres à chaque événement.",
+  "recompenses-cosmetiques":"🎨 Les récompenses communautaires servent à personnaliser ton profil. Aucun gain n'est lié à des pronostics.",
+  "idees-personnalisation":"✨ Propose des idées de bannières, badges et éléments cosmétiques pour améliorer RIFT.",
+  "ouvrir-un-ticket":"🎫 Utilise le panneau du bot de tickets externe pour ouvrir une demande privée. Choisis la bonne catégorie et donne les détails utiles.",
+  "signaler-un-bug":"🐞 Indique la page concernée, les étapes pour reproduire le bug et le résultat attendu. N'envoie aucune information secrète.",
+  "suggestions":"💡 Décris l'amélioration souhaitée et le problème qu'elle résout. Les propositions constructives sont les bienvenues.",
+  "staff-chat":"Espace réservé à la coordination de l'équipe RIFT.",
+  "tickets-staff":"Suivi des demandes transmises au staff et coordination avec le bot de tickets.",
+  "signalements":"Traitement privé des signalements et incidents.",
+  "logs":"Journal interne des opérations de modération.",
+  "administration":"Espace de gestion du serveur et des services RIFT."
+};
 const welcomeText = "👋 **Bienvenue sur RIFT !**\n\nRIFT rassemble les joueurs Rocket League, les équipes et la communauté.\n\n**Pour commencer :**\n1. Lis intégralement #reglement.\n2. Clique sur **J'accepte le règlement**.\n3. Choisis ensuite tes centres d'intérêt dans #choisir-mes-interets.\n\nLes autres catégories resteront invisibles tant que tu n'auras pas accepté le règlement.";
 const rulesText = "📜 **RÈGLEMENT RIFT**\n\n1. Respecte tous les membres. Aucun harcèlement, insulte discriminatoire ou intimidation.\n2. Pas de spam, publicité non autorisée, flood ou contenu inapproprié.\n3. Pas de triche, usurpation, faux résultats ou tentative de perturber les services.\n4. Utilise les salons adaptés et respecte les consignes des responsables.\n5. Protège tes données : ne partage jamais de mot de passe, token ou information privée.\n6. Les décisions de modération peuvent être contestées via le support, sans agressivité.\n7. Les fonctionnalités RIFT sont communautaires : aucun pari, mise ou pronostic rémunéré.\n\nEn cliquant sur le bouton ci-dessous, tu confirmes avoir lu et accepté ces règles.";
 const interestText = "✨ **PERSONNALISE TON ESPACE RIFT**\n\nChoisis les thèmes que tu souhaites voir. Tu peux sélectionner plusieurs options et modifier tes choix plus tard.\n\n• Équipes : création, recrutement et rosters.\n• Compétition : matchs, résultats et événements.\n• Communauté : discussions, entraide et clips.\n• Actualités : annonces et nouveautés.";
@@ -109,9 +140,9 @@ client.once("ready", async () => {
           reason:"Nouvelle organisation RIFT"
         });
         if (channelName === "bienvenue") await channel.send(welcomeText);
-        if (channelName === "reglement") await sendPanel(channel,rulesText,[{type:1,components:[{type:2,style:3,label:"J'accepte le règlement",custom_id:"rift:accept_rules"}]}]);
-        if (channelName === "choisir-mes-interets") await sendPanel(channel,interestText,[{type:1,components:[{type:3,custom_id:"rift:interests",placeholder:"Choisis tes centres d'intérêt",min_values:0,max_values:4,options:interestOptions}]}]);
-        if (channelName === "ouvrir-un-ticket") await channel.send("🎫 Utilise le panneau du bot de tickets externe pour créer une demande privée.");
+        else if (channelName === "reglement") await sendPanel(channel,rulesText,[{type:1,components:[{type:2,style:3,label:"J'accepte le règlement",custom_id:"rift:accept_rules"}]}]);
+        else if (channelName === "choisir-mes-interets") await sendPanel(channel,interestText,[{type:1,components:[{type:3,custom_id:"rift:interests",placeholder:"Choisis tes centres d'intérêt",min_values:0,max_values:4,options:interestOptions}]}]);
+        else await channel.send(channelMessages[channelName] || "Bienvenue dans ce salon RIFT. Respecte le règlement et reste dans le sujet.");
       }
     }
     const rulesChannel = guild.channels.cache.find(c=>c.name==="reglement");
