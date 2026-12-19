@@ -276,26 +276,29 @@ async function discordInteraction(request,env,ctx) {
           if(!user||user.is_suspended)return finish("Connecte d'abord ton compte Discord sur le site RIFT.");
           const membership=await env.DB.prepare("SELECT 1 FROM team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL AND role IN ('owner','captain','manager')").bind(fields.team_id,user.id).first();
           if(!membership&&!isAdmin(user,env))return finish("Tu n'as pas les droits pour modifier ce roster.");
-          const players=(fields.players||"").split("\\n").map(value=>value.trim()).filter(Boolean).slice(0,8);
+          const players=[...new Map((fields.players||"").split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean).map(tag=>[tag.toLowerCase(),tag])).values()].slice(0,8);
           if(!fields.team_id||!players.length)return finish("Ajoute au moins un joueur et vérifie l'identifiant de l'équipe.");
+          const team=await env.DB.prepare("SELECT id FROM teams WHERE id=?").bind(fields.team_id).first();
+          if(!team)return finish("Identifiant d'équipe introuvable. Copie l'identifiant exact depuis RIFT.");
           const latest=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS v FROM roster_versions WHERE team_id=?").bind(fields.team_id).first();
           const version=Number(latest?.v||0)+1,rosterId=id(),timestamp=now();
-          await env.DB.prepare("INSERT INTO roster_versions(id,team_id,version_number,effective_at,created_by_user_id,created_at) VALUES(?,?,?,?,?,?)").bind(rosterId,fields.team_id,version,timestamp,user.id,timestamp).run();
-          const statements=[];
+          const statements=[env.DB.prepare("INSERT INTO roster_versions(id,team_id,version_number,effective_at,created_by_user_id,created_at) VALUES(?,?,?,?,?,?)").bind(rosterId,fields.team_id,version,timestamp,user.id,timestamp)];
           for(const tag of players) {
-            const playerId="tag:"+tag.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48);
+            const normalized=tag.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48);
+            if(!normalized)return finish("Un pseudo contient des caractères non valides. Vérifie la liste des joueurs.");
+            const playerId="tag:"+normalized;
             statements.push(env.DB.prepare("INSERT OR IGNORE INTO users(id,discord_id,username,created_at,updated_at) VALUES(?,?,?,?,?)").bind(playerId,playerId,tag,timestamp,timestamp));
             statements.push(env.DB.prepare("INSERT INTO roster_version_members(roster_version_id,user_id,player_tag) VALUES(?,?,?)").bind(rosterId,playerId,tag));
           }
-          if(statements.length)await env.DB.batch(statements);
+          await env.DB.batch(statements);
           return finish("✅ Roster version "+version+" enregistré avec "+players.length+" joueur(s).");
         } catch(error) {
           console.error("RIFT roster update failed:",error?.message||error);
           return finish("Erreur lors de l'enregistrement du roster. Le staff doit consulter les journaux du Worker.");
         }
       };
-      if(ctx?.waitUntil)ctx.waitUntil(work());
-      else work();
+      if(ctx?.waitUntil)ctx.waitUntil(work().catch(error=>{console.error("RIFT roster background task failed:",error?.message||error);}));
+      else await work();
       return interactionResponse(5,{flags:64});
     }
     const modalComponents=interaction.data.components.flatMap(item=>item.component?[item.component]:(item.components||[]));
