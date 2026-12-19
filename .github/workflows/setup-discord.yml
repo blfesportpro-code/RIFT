@@ -1,0 +1,36 @@
+name: Configurer le serveur Discord RIFT
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup-discord:
+    name: Créer les salons et les rôles
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Installer les dépendances du bot
+        working-directory: bot
+        run: npm install --omit=dev
+
+      - name: Créer la structure du serveur RIFT
+        working-directory: bot
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+        run: |
+          if [ -z "$DISCORD_BOT_TOKEN" ] || [ -z "$DISCORD_GUILD_ID" ]; then
+            echo "::error::Ajoute les secrets DISCORD_BOT_TOKEN et DISCORD_GUILD_ID dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          npm run setup-server
