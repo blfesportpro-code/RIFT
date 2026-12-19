@@ -10,7 +10,7 @@ Cette procédure est à effectuer dans les comptes GitHub, Cloudflare et Discord
 4. Le workflow `.github/workflows/pages.yml` publie le site à chaque push sur `main`.
 5. L'URL du site apparaît dans Settings → Pages.
 
-Le site peut fonctionner en mode démonstration tant que `config.js` pointe sur le domaine de remplacement.
+Le site n'affiche pas de données de démonstration : les listes restent vides tant que l'API réelle ne renvoie aucune donnée.
 
 ## 2. Créer la base Cloudflare D1
 
