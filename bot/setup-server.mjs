@@ -3,9 +3,7 @@ import { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } from "dis
 
 const token = process.env.DISCORD_BOT_TOKEN;
 const guildId = process.env.DISCORD_GUILD_ID || "1583635150883913870";
-if (!token) {
-  throw new Error("Configuration manquante : DISCORD_BOT_TOKEN est requis dans bot/.env.");
-}
+if (!token) throw new Error("Configuration manquante : DISCORD_BOT_TOKEN est requis.");
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -30,10 +28,12 @@ const structure = [
   { category: "🔒・ESPACE STAFF", access: "staff", channels: ["staff-chat", "tickets-staff", "signalements-prives", "logs-moderation", "administration"] }
 ];
 
+const allowedCategoryNames = new Set(structure.map(item => item.category));
+const allowedChannelNames = new Set(structure.flatMap(item => item.channels));
+
 async function ensureRole(guild, definition) {
   let role = guild.roles.cache.find(item => item.name === definition.name);
   if (!role) {
-    // Create roles without elevated permissions. Server owners can grant staff permissions manually.
     role = await guild.roles.create({
       name: definition.name,
       color: definition.color,
@@ -42,11 +42,7 @@ async function ensureRole(guild, definition) {
     });
     console.log("Rôle créé :", definition.name);
   } else {
-    // Preserve permissions already configured by the server owner.
-    await role.edit({
-      color: definition.color,
-      reason: "Mise à jour de la couleur du rôle RIFT"
-    });
+    await role.edit({ color: definition.color, reason: "Mise à jour de la couleur du rôle RIFT" });
     console.log("Rôle conservé :", definition.name);
   }
   return role;
@@ -56,9 +52,7 @@ async function ensureCategory(guild, definition, roleMap) {
   const overwrites = [
     { id: guild.roles.everyone.id, allow: definition.access === "public" ? [PermissionFlagsBits.ViewChannel] : [], deny: definition.access === "public" ? [] : [PermissionFlagsBits.ViewChannel] }
   ];
-  if (definition.access === "public") {
-    overwrites[0].allow.push(PermissionFlagsBits.ReadMessageHistory);
-  }
+  if (definition.access === "public") overwrites[0].allow.push(PermissionFlagsBits.ReadMessageHistory);
   if (definition.access === "staff") {
     for (const name of ["👑 Direction RIFT", "🛡️ Responsable", "🔨 Modérateur", "🎫 Support"]) {
       overwrites.push({ id: roleMap.get(name).id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.SendMessages] });
@@ -70,7 +64,6 @@ async function ensureCategory(guild, definition, roleMap) {
     console.log("Catégorie créée :", definition.category);
   } else {
     await category.permissionOverwrites.set(overwrites, "Mise à jour des permissions de la catégorie RIFT");
-    console.log("Catégorie actualisée :", definition.category);
   }
   return category;
 }
@@ -82,6 +75,50 @@ async function ensureTextChannel(guild, name, parentId) {
     console.log("Salon créé :", name);
   }
   return channel;
+}
+
+async function cleanObsoleteChannels(guild) {
+  // Retire les anciens salons/catégories qui ne figurent pas dans la nouvelle structure.
+  // Les messages des salons supprimés seront définitivement perdus.
+  const channels = [...guild.channels.cache.values()];
+  for (const channel of channels) {
+    if (channel.type === ChannelType.GuildCategory) continue;
+    if (allowedChannelNames.has(channel.name)) continue;
+    try {
+      await channel.delete("Nettoyage de l'ancienne organisation RIFT");
+      console.log("Ancien salon supprimé :", channel.name);
+    } catch (error) {
+      console.error("Impossible de supprimer le salon :", channel.name, error.message);
+    }
+  }
+
+  for (const category of [...guild.channels.cache.values()].filter(item => item.type === ChannelType.GuildCategory)) {
+    if (allowedCategoryNames.has(category.name)) continue;
+    try {
+      await category.delete("Nettoyage de l'ancienne organisation RIFT");
+      console.log("Ancienne catégorie supprimée :", category.name);
+    } catch (error) {
+      console.error("Impossible de supprimer la catégorie :", category.name, error.message);
+    }
+  }
+}
+
+async function cleanObsoleteRoles(guild) {
+  const allowed = new Set(roleDefinitions.map(item => item.name));
+  for (const role of [...guild.roles.cache.values()]) {
+    if (role.id === guild.roles.everyone.id || role.managed || allowed.has(role.name)) continue;
+    // Do not strip roles from members automatically; report them for a deliberate manual decision.
+    if (role.members.size > 0) {
+      console.log("Ancien rôle conservé car attribué à des membres :", role.name, "(", role.members.size, ")");
+      continue;
+    }
+    try {
+      await role.delete("Nettoyage des anciens rôles RIFT inutilisés");
+      console.log("Ancien rôle supprimé :", role.name);
+    } catch (error) {
+      console.error("Impossible de supprimer le rôle :", role.name, error.message);
+    }
+  }
 }
 
 client.once("ready", async () => {
@@ -102,8 +139,13 @@ client.once("ready", async () => {
       }
     }
 
-    console.log("Configuration RIFT appliquée. Aucun salon, rôle ou membre existant n'a été supprimé.");
-    console.log("Les permissions des rôles existants ont été préservées. Attribuer manuellement les permissions staff aux rôles autorisés.");
+    await guild.channels.fetch();
+    await guild.roles.fetch();
+    await cleanObsoleteChannels(guild);
+    await cleanObsoleteRoles(guild);
+
+    console.log("Nouvelle organisation RIFT appliquée. Les membres sont conservés.");
+    console.log("Les anciens salons supprimés perdent définitivement leurs messages. Les anciens rôles encore attribués à des membres sont conservés.");
   } catch (error) {
     console.error("Échec de la configuration RIFT :", error);
     process.exitCode = 1;
