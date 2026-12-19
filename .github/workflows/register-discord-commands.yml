@@ -1,0 +1,32 @@
+name: Enregistrer les commandes Discord RIFT
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register-commands:
+    name: Publier les commandes slash
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enregistrer les commandes slash
+        working-directory: worker
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
+        run: |
+          if [ -z "$DISCORD_BOT_TOKEN" ] || [ -z "$DISCORD_APPLICATION_ID" ]; then
+            echo "::error::Ajoute les secrets DISCORD_BOT_TOKEN et DISCORD_APPLICATION_ID dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          node register-commands.mjs
