@@ -536,6 +536,6 @@ export default {
    const response=await api(request,env,url);
    const headers=new Headers(response.headers);for(const [k,v] of Object.entries(origin))headers.set(k,v);
    return new Response(response.body,{status:response.status,headers});
-  } catch(e) { return json({error:e.message||"internal_error"},e.status||500,origin); }
+  } catch(e) { return json({error:e.status ? (e.message||"request_failed") : "internal_error"},e.status||500,origin); }
  }
 };
