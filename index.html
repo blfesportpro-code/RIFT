@@ -26,9 +26,6 @@
         <button class="nav-link" data-page="matches"><span>⚔</span> Matchs & résultats</button>
         <button class="nav-link" data-page="teams"><span>⬡</span> Équipes</button>
         <button class="nav-link" data-page="rankings"><span>▤</span> Classements</button>
-        <button class="nav-link" data-page="news"><span>▧</span> Actualités</button>
-        <button class="nav-link" data-page="community"><span>♧</span> Communauté</button>
-        <button class="nav-link" data-page="team-messages"><span>✉</span> Messagerie équipes</button>
         <button class="nav-link" data-page="shop"><span>✧</span> Boutique équipes</button>
       </nav>
       <div class="side-label side-label-spaced">PERSONNEL</div>
@@ -97,7 +94,13 @@
       </section>
 
       <section class="page" id="page-matches">
-        <div class="page-title"><div><div class="eyebrow">SUIVIS. JOUÉS. VALIDÉS.</div><h1>MATCHS & RÉSULTATS</h1><p>Consulte les rencontres programmées et les résultats officiels.</p></div><span class="status-pill"><i></i> MATCHS À VENIR</span></div>
+        <div class="page-title"><div><div class="eyebrow">SUIVIS. JOUÉS. VALIDÉS.</div><h1>MATCHS & RÉSULTATS</h1><p>Les rencontres sont publiées depuis Discord. Les scores sont transmis une seule fois dans le salon des résultats, puis rapprochés automatiquement du bon match.</p></div><span class="status-pill"><i></i> MATCHS À VENIR</span></div>
+        <section class="panel" aria-label="Publier un match depuis Discord">
+          <div class="panel-head"><div><div class="eyebrow">SYNCHRONISATION DISCORD</div><h3>PROGRAMMER UNE RENCONTRE</h3></div><span class="status-pill">AUTOMATIQUE</span></div>
+          <p class="muted">Dans <b>#calendrier-matchs</b>, un responsable d'équipe publie une seule ligne au format ci-dessous. Remplace les identifiants par ceux des deux équipes et indique une date ISO avec son fuseau horaire.</p>
+          <p><code>RIFT MATCH ID_EQUIPE_A ID_EQUIPE_B 2026-12-30T20:30:00+01:00 BO5</code></p>
+          <p class="muted">Après la rencontre, une personne d'une des deux équipes publie dans <b>#resultats-officiels</b> : <code>RIFT RESULT ID_DU_MATCH 3-1</code>. Le score est enregistré une seule fois et envoyé au staff pour validation.</p>
+        </section>
         <div class="filter-row"><div class="tabs"><button class="tab active" data-filter="all">Tous</button><button class="tab" data-filter="open">À venir</button><button class="tab" data-filter="live">En direct</button><button class="tab" data-filter="done">Terminés</button></div><select id="matchSort"><option value="date">Date : plus proche</option></select></div>
         <div id="allMatches" class="matches-grid"></div>
       </section>
