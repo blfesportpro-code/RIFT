@@ -198,6 +198,28 @@ async function discordInteraction(request,env,ctx) {
       return interactionResponse(4,{content:"Configuration du serveur RIFT indisponible.",flags:64});
     }
     const customId=interaction.data?.custom_id;
+    if(customId==="rift:match:pick-own") {
+      const teamA=interaction.data.values?.[0];
+      const user=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(discordId).first();
+      const own=await env.DB.prepare("SELECT t.id,t.name FROM teams t JOIN team_memberships tm ON tm.team_id=t.id WHERE t.id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,user?.id||"").first();
+      if(!own||user?.is_suspended)return interactionResponse(4,{content:"Tu n'as pas les droits pour publier un match avec cette équipe.",flags:64});
+      const opponents=await env.DB.prepare("SELECT id,name FROM teams WHERE verification_status='verified' AND id<>? ORDER BY name LIMIT 25").bind(teamA).all();
+      const options=(opponents.results||[]).map(t=>({label:t.name.slice(0,100),value:t.id}));
+      if(!options.length)return interactionResponse(4,{content:"Aucune équipe adverse vérifiée n'est encore disponible.",flags:64});
+      return interactionResponse(7,{content:"**2/2 — Choisis l'équipe adverse.**",flags:64,components:[{type:1,components:[{type:3,custom_id:"rift:match:pick-opponent:"+teamA,placeholder:"Sélectionner l'adversaire",min_values:1,max_values:1,options}]}]});
+    }
+    if(customId?.startsWith("rift:match:pick-opponent:")) {
+      const teamA=customId.slice("rift:match:pick-opponent:".length),teamB=interaction.data.values?.[0];
+      if(!teamB||teamA===teamB)return interactionResponse(4,{content:"Choix d'équipes invalide.",flags:64});
+      const user=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(discordId).first();
+      const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,user?.id||"").first();
+      const opponent=await env.DB.prepare("SELECT 1 FROM teams WHERE id=? AND verification_status='verified'").bind(teamB).first();
+      if(!own||!opponent||user?.is_suspended)return interactionResponse(4,{content:"Les équipes sélectionnées ne sont plus disponibles ou tu n'as plus les droits.",flags:64});
+      return interactionResponse(9,{title:"Détails du match",custom_id:"rift:match:create:"+teamA+":"+teamB,components:[
+        {type:18,label:"Date et heure (avec fuseau)",component:{type:4,custom_id:"scheduled_at",style:1,required:true,max_length:40,placeholder:"2027-01-15T20:00:00+01:00"}},
+        {type:18,label:"Format",component:{type:4,custom_id:"format",style:1,required:true,max_length:3,placeholder:"BO3, BO5 ou BO7"}}
+      ]});
+    }
     const rolesResponse=await discordFetch("/guilds/"+guildId+"/roles",{headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN}});
     if(!rolesResponse.ok) return interactionResponse(4,{content:"Impossible de vérifier les rôles RIFT. Contacte le staff.",flags:64});
     const roles=await rolesResponse.json();
@@ -252,7 +274,15 @@ async function discordInteraction(request,env,ctx) {
     if(command==="inscrire-equipe") return modal("Inscrire une équipe","rift:team:create",[textField("name","Nom de l'équipe"),fileField("logo_file","Logo de l'équipe"),textField("color","Couleur HEX (ex. #7657FF)")]);
     if(command==="modifier-equipe") return modal("Modifier une équipe","rift:team:update",[textField("team_id","Identifiant de l'équipe"),textField("name","Nouveau nom",1,false),fileField("logo_file","Nouveau logo (facultatif)"),textField("color","Couleur HEX (ex. #7657FF)",1,false)]);
     if(command==="modifier-roster") return interactionResponse(4,{content:"La gestion des rosters se fait maintenant sur le site RIFT : https://blfesportpro-code.github.io/RIFT/ — ouvre ton espace équipe pour créer et modifier plusieurs rosters.",flags:64});
-    if(command==="nouveau-match") return modal("Publier un match","rift:match:create",[textField("team_a","Identifiant de ton équipe"),textField("team_b","Identifiant de l'adversaire"),textField("scheduled_at","Date ISO avec fuseau, ex. 2027-01-15T20:00:00+01:00"),textField("format","Format BO3, BO5 ou BO7")]);
+    if(command==="nouveau-match") {
+      const discordId=interaction.member?.user?.id||interaction.user?.id;
+      const user=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(discordId).first();
+      if(!user||user.is_suspended)return interactionResponse(4,{content:"Connecte ton compte Discord au site RIFT avant de publier un match.",flags:64});
+      const teams=await env.DB.prepare("SELECT t.id,t.name FROM teams t JOIN team_memberships tm ON tm.team_id=t.id WHERE tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified' ORDER BY t.name LIMIT 25").bind(user.id).all();
+      const options=(teams.results||[]).map(t=>({label:t.name.slice(0,100),value:t.id}));
+      if(!options.length)return interactionResponse(4,{content:"Tu n'as pas encore d'équipe vérifiée dont tu es responsable.",flags:64});
+      return interactionResponse(4,{content:"**1/2 — Choisis ton équipe.**",flags:64,components:[{type:1,components:[{type:3,custom_id:"rift:match:pick-own",placeholder:"Sélectionner ton équipe",min_values:1,max_values:1,options}]}]});
+    }
     if(command==="resultat-match") return modal("Soumettre un résultat","rift:result:submit",[textField("match_id","Identifiant du match"),textField("score_a","Manches de l'équipe A"),textField("score_b","Manches de l'équipe B")]);
     return interactionResponse(4,{content:"Commande RIFT inconnue.",flags:64});
   }
@@ -347,8 +377,10 @@ async function discordInteraction(request,env,ctx) {
         }
         return interactionResponse(4,{content:"Roster version "+version+" enregistré avec "+players.length+" joueur(s).",flags:64});
       }
-      if(name==="rift:match:create") {
-        const scheduled=Date.parse(fields.scheduled_at),format=fields.format.toUpperCase();
+      if(name.startsWith("rift:match:create:")) {
+        const [, , , teamA, teamB]=name.split(":");
+        fields.team_a=teamA; fields.team_b=teamB;
+        const scheduled=Date.parse(fields.scheduled_at),format=(fields.format||"").toUpperCase();
         if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format)) return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
         const own=await env.DB.prepare("SELECT tm.role FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
         const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(fields.team_b).first();
