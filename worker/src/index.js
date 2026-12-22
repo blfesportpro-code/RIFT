@@ -110,6 +110,26 @@ async function discordMessage(env,content,preferredChannel="resultats-officiels"
 async function discordFetch(path,options={}) {
   return fetch("https://discord.com/api/v10"+path,options);
 }
+async function duplicateAlert(env,content) {
+  if(!env.DISCORD_BOT_TOKEN||!env.DISCORD_GUILD_ID)return;
+  try {
+    const headers={authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"};
+    const listed=await discordFetch("/guilds/"+env.DISCORD_GUILD_ID+"/channels",{headers});
+    if(!listed.ok)return;
+    const channels=await listed.json();
+    const channel=(env.DUPLICATE_ALERTS_CHANNEL_ID&&channels.find(x=>x.id===env.DUPLICATE_ALERTS_CHANNEL_ID))
+      ||channels.find(x=>x.name==="alertes-doublons"&&x.type===0)
+      ||channels.find(x=>x.name==="staff"&&x.type===0);
+    if(!channel)return;
+    const adminRole=String(env.ADMIN_ROLE_ID||"").trim();
+    const adminUsers=String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
+    const mentions=[adminRole?"<@&"+adminRole+">":"",...adminUsers.map(x=>"<@"+x+">")].filter(Boolean).join(" ");
+    await discordFetch("/channels/"+channel.id+"/messages",{method:"POST",headers,body:JSON.stringify({
+      content:(mentions?mentions+" ":"")+"⚠️ **Doublon RIFT détecté**\n"+content,
+      allowed_mentions:{parse:[],roles:adminRole?[adminRole]:[],users:adminUsers}
+    })});
+  } catch(error) { console.error("RIFT duplicate alert failed:",error?.message||error); }
+}
 function bytesToBase64(bytes) {
   let binary="";
   for(let offset=0;offset<bytes.length;offset+=0x8000) binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
@@ -388,8 +408,11 @@ async function discordInteraction(request,env,ctx) {
         if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
         const matchId=id();
         await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
-        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM teams a JOIN teams b ON b.id=? WHERE a.id=?").bind(fields.team_b,fields.team_a).first();await discordMessage(env,"Nouveau match RIFT : "+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId,"calendrier-matchs");
-        return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente.",flags:64});
+        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM teams a JOIN teams b ON b.id=? WHERE a.id=?").bind(fields.team_b,fields.team_a).first();
+        const duplicates=await env.DB.prepare("SELECT id,scheduled_at,format FROM matches WHERE id<>? AND status<>'cancelled' AND ((team_a_id=? AND team_b_id=?) OR (team_a_id=? AND team_b_id=?)) AND ABS(scheduled_at-?)<=900000 ORDER BY created_at DESC LIMIT 5").bind(matchId,fields.team_a,fields.team_b,fields.team_b,fields.team_a,scheduled).all();
+        if((duplicates.results||[]).length) await duplicateAlert(env,"**Match potentiellement en double**\n"+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+"\nNouveau ID : `"+matchId+"`\nMatch(s) déjà présent(s) : "+duplicates.results.map(x=>"`"+x.id+"`").join(", ")+"\nUn administrateur peut supprimer le doublon dans Administration → Doublons.");
+        await discordMessage(env,"Nouveau match RIFT : "+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId,"calendrier-matchs");
+        return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente."+(duplicates.results?.length?" ⚠️ Un possible doublon a été signalé aux administrateurs.":""),flags:64});
       }
       if(name==="rift:result:submit") {
         const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(fields.match_id).first();
@@ -398,9 +421,18 @@ async function discordInteraction(request,env,ctx) {
         if(!member&&!isAdmin(user,env)) return interactionResponse(4,{content:"Seuls les membres des équipes concernées peuvent soumettre le résultat.",flags:64});
         const sa=Number(fields.score_a),sb=Number(fields.score_b);
         const maxWins=match.format==="BO3"?2:match.format==="BO5"?3:4;if(!Number.isInteger(sa)||!Number.isInteger(sb)||sa<0||sb<0||sa===sb||sa>maxWins||sb>maxWins) return interactionResponse(4,{content:"Scores invalides.",flags:64});
+        const previous=await env.DB.prepare("SELECT id,team_a_score,team_b_score,status FROM match_results WHERE match_id=?").bind(match.id).first();
+        if(previous) {
+          const names=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(match.id).first();
+          await duplicateAlert(env,"**Deuxième soumission de résultat pour le même match**\n"+names.team_a+" vs "+names.team_b+" · Match `"+match.id+"`\nRésultat déjà enregistré : "+previous.team_a_score+"–"+previous.team_b_score+" ("+previous.status+")\nNouvelle soumission : "+sa+"–"+sb+"\nRésultat existant ID : `"+previous.id+"`\nVérifier et supprimer/corriger si nécessaire dans Administration → Doublons.");
+          return interactionResponse(4,{content:"Un résultat existe déjà pour ce match. Les administrateurs ont été alertés pour vérifier les deux soumissions.",flags:64});
+        }
         const inserted=await env.DB.prepare("INSERT OR IGNORE INTO match_results(id,match_id,team_a_score,team_b_score,status,submitted_by_user_id,source,created_at,updated_at) VALUES(?,?,?,?,'pending_review',?,'discord',?,?)").bind(id(),match.id,sa,sb,user.id,timestamp,timestamp).run();
-        if(!inserted.meta.changes)return interactionResponse(4,{content:"Un résultat a déjà été soumis pour ce match. Contacte un administrateur pour le corriger.",flags:64});
-        return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation.",flags:64});
+        if(!inserted.meta.changes)return interactionResponse(4,{content:"Un résultat vient d'être enregistré simultanément. Les administrateurs doivent vérifier le doublon.",flags:64});
+        const sibling=await env.DB.prepare("SELECT m.id,r.id AS result_id,r.team_a_score,r.team_b_score FROM matches m LEFT JOIN match_results r ON r.match_id=m.id WHERE m.id<>? AND m.status<>'cancelled' AND ((m.team_a_id=? AND m.team_b_id=?) OR (m.team_a_id=? AND m.team_b_id=?)) AND ABS(m.scheduled_at-?)<=900000 ORDER BY m.created_at DESC LIMIT 5").bind(match.id,match.team_a_id,match.team_b_id,match.team_b_id,match.team_a_id,match.scheduled_at).all();
+        const withResults=(sibling.results||[]).filter(x=>x.result_id);
+        if(withResults.length) await duplicateAlert(env,"**Résultats liés à des matchs potentiellement en double**\nMatch déclaré : `"+match.id+"` · score "+sa+"–"+sb+"\nMatch(s) proche(s) : "+withResults.map(x=>"`"+x.id+"` (résultat `"+x.result_id+"` : "+x.team_a_score+"–"+x.team_b_score+")").join(", ")+"\nVérifier et supprimer le doublon si nécessaire dans Administration → Doublons.");
+        return interactionResponse(4,{content:"Résultat soumis et placé en attente de validation."+(withResults.length?" ⚠️ Les administrateurs ont été alertés d'un possible doublon.":""),flags:64});
       }
     } catch(error) {
       const messages={
@@ -785,6 +817,24 @@ async function api(request,env,url) {
     if(method==="GET"&&path==="/api/admin/overview"){const [teams,matches,results,reports,users]=await Promise.all(["SELECT COUNT(*) n FROM teams","SELECT COUNT(*) n FROM matches","SELECT COUNT(*) n FROM match_results WHERE status='pending_review'","SELECT COUNT(*) n FROM reports WHERE status='open'","SELECT COUNT(*) n FROM users"].map(q=>env.DB.prepare(q).first()));return json({teams:teams.n,matches:matches.n,pending_results:results.n,open_reports:reports.n,users:users.n});}
     if(method==="GET"&&path==="/api/admin/teams"){const rows=await env.DB.prepare("SELECT t.*,u.username AS creator FROM teams t JOIN users u ON u.id=t.created_by_user_id WHERE t.verification_status='pending' ORDER BY t.created_at LIMIT 100").all();return json({teams:rows.results});}
     if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
+    const deleteMatch=path.match(/^\/api\/admin\/matches\/([^/]+)$/);
+    if(method==="DELETE"&&deleteMatch){
+      const target=await env.DB.prepare("SELECT id FROM matches WHERE id=?").bind(deleteMatch[1]).first();
+      if(!target)return json({error:"match_not_found"},404);
+      const timestamp=now();
+      await env.DB.prepare("DELETE FROM matches WHERE id=?").bind(target.id).run();
+      await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"delete_duplicate_match","match",target.id,timestamp).run();
+      return json({ok:true,deleted:target.id});
+    }
+    const deleteResult=path.match(/^\/api\/admin\/results\/([^/]+)$/);
+    if(method==="DELETE"&&deleteResult){
+      const target=await env.DB.prepare("SELECT id FROM match_results WHERE id=?").bind(deleteResult[1]).first();
+      if(!target)return json({error:"result_not_found"},404);
+      const timestamp=now();
+      await env.DB.prepare("DELETE FROM match_results WHERE id=?").bind(target.id).run();
+      await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"delete_duplicate_result","match_result",target.id,timestamp).run();
+      return json({ok:true,deleted:target.id});
+    }
     const matchStatus=path.match(/^\/api\/admin\/matches\/([^/]+)\/status$/);
     if(method==="PATCH"&&matchStatus){const data=await body(request);if(!["scheduled","live","cancelled"].includes(data.status))return json({error:"invalid_match_status"},400);const timestamp=now(),updated=await env.DB.prepare("UPDATE matches SET status=?,updated_at=? WHERE id=? AND status<>'completed' AND status<>?").bind(data.status,timestamp,matchStatus[1],data.status).run();if(!updated.meta.changes)return json({error:"match_not_found_or_status_unchanged"},409);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"match_status_"+data.status,"match",matchStatus[1],timestamp).run();return json({ok:true,status:data.status});}
     const verify=path.match(/^\/api\/admin\/teams\/([^/]+)\/verify$/);
