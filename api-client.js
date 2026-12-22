@@ -54,7 +54,9 @@
     const rank=new Map((rankingData.teams||[]).map(t=>[t.id,t]));
     const colors=["linear-gradient(135deg,#7c5cff,#3e2a9c)","linear-gradient(135deg,#29b9cf,#17617b)","linear-gradient(135deg,#ed8c48,#8f3c27)","linear-gradient(135deg,#55b98c,#20634f)","linear-gradient(135deg,#8b91a8,#41465d)"];
     const teams=(teamData.teams||[]).map((t,i)=>{const r=rank.get(t.id)||{};return {id:t.id,name:t.name,tag:initials(t.name),logo_url:t.logo_url||null,primary_color:t.primary_color||"#7657FF",color:t.primary_color||colors[i%colors.length],points:Number(r.points||0),elo:Number(r.elo||1500),m:Number(r.played||0),w:Number(r.wins||0),d:Number(r.losses||0),diff:Number(r.diff||0),form:""};}).sort((a,b)=>b.points-a.points);
-    const matches=(matchData.matches||[]).map(m=>({id:m.id,a:m.team_a_id,b:m.team_b_id,startAt:new Date(m.scheduled_at).toISOString(),event:m.event_name||"RENCONTRE RIFT",format:m.format,status:m.status==="completed"?"done":m.status==="live"?"live":"open",score:m.team_a_score!==null&&m.team_a_score!==undefined?[m.team_a_score,m.team_b_score]:null}));
+    const externalTeams=(matchData.matches||[]).filter(m=>m.team_b_external).map(m=>({id:"external:"+m.id,name:m.team_b_name,tag:initials(m.team_b_name),logo_url:m.team_b_logo||null,color:"linear-gradient(135deg,#65758b,#344054)",elo:null,external:true}));
+    if(window.RIFT_EXTERNAL_TEAMS)window.RIFT_EXTERNAL_TEAMS.splice(0,window.RIFT_EXTERNAL_TEAMS.length,...externalTeams);
+    const matches=(matchData.matches||[]).map(m=>({id:m.id,a:m.team_a_id,b:m.team_b_external?"external:"+m.id:m.team_b_id,startAt:new Date(m.scheduled_at).toISOString(),event:m.event_name||"RENCONTRE RIFT",format:m.format,status:m.status==="completed"?"done":m.status==="live"?"live":"open",score:m.team_a_score!==null&&m.team_a_score!==undefined?[m.team_a_score,m.team_b_score]:null}));
     if(window.RIFT_DATA){
       window.RIFT_DATA.teams.splice(0,window.RIFT_DATA.teams.length,...teams);
       window.RIFT_DATA.matches.splice(0,window.RIFT_DATA.matches.length,...matches);
