@@ -79,3 +79,35 @@ Pour les commandes slash et annonces : View Channels, Send Messages et Embed Lin
 Pour détecter les messages de résultats, le bot Gateway doit aussi disposer de View Channel, Read Message History et de l'intention privilégiée **Message Content Intent** activée dans le portail développeur Discord.
 
 Ne donne pas de permission Administrator au bot si les permissions ciblées suffisent.
+
+
+## Synchronisation automatique des matchs
+
+Le bot Gateway surveille les salons suivants :
+
+- `#calendrier-matchs` : création automatique d'une rencontre.
+- `#resultats-officiels` : transmission du score final.
+
+Un responsable d'une équipe vérifiée publie dans `#calendrier-matchs` une ligne au format strict :
+
+```text
+RIFT MATCH <ID_EQUIPE_A> <ID_EQUIPE_B> 2026-12-30T20:30:00+01:00 BO5
+```
+
+Les identifiants d'équipe se trouvent dans l'espace de gestion des rosters sur le site. La date doit être ISO 8601 avec fuseau horaire explicite. Formats acceptés : BO3, BO5 et BO7. Le bot vérifie que l'auteur gère l'équipe A, que les deux équipes sont vérifiées et que la date est future. Le message Discord est enregistré comme identifiant de déduplication : une même annonce ne crée pas deux matchs.
+
+Après le match, un membre de l'une des deux équipes publie une seule ligne dans `#resultats-officiels` :
+
+```text
+RIFT RESULT <ID_DU_MATCH> 3-1
+```
+
+Le bot rapproche le résultat avec l'identifiant du match, vérifie le format et les manches gagnantes possibles, puis transmet le score à la validation du staff. Les classements d'équipes ne changent qu'après validation officielle.
+
+Configuration du bot Gateway :
+
+- `DISCORD_MATCHES_CHANNEL_ID` : facultatif, le bot retrouve sinon `calendrier-matchs` par son nom.
+- `DISCORD_RESULTS_CHANNEL_ID` : identifiant du salon des résultats, ou détection par nom.
+- `RIFT_API_URL` et `RIFT_BOT_WEBHOOK_SECRET` : doivent correspondre à la configuration du Worker.
+
+Le Worker doit être déployé après les changements de `worker/src/index.js`. Le processus Gateway du bot doit ensuite être redémarré avec le code de `bot/index.mjs`. Le site GitHub Pages n'héberge pas ce processus bot.
