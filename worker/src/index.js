@@ -409,6 +409,27 @@ async function api(request,env,url) {
     const signed=await sign(JSON.stringify({uid:row.user_id,exp:now()+2592000000}),env.SESSION_SECRET);
     return json({token:signed});
   }
+  if(method==="POST"&&path==="/internal/discord/matches"){
+    if(!env.RIFT_BOT_WEBHOOK_SECRET||request.headers.get("X-RIFT-BOT-SECRET")!==env.RIFT_BOT_WEBHOOK_SECRET)return json({error:"bot_auth_failed"},401);
+    const data=await body(request,4096);
+    const author=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(data.discord_id).first();
+    if(!author||author.is_suspended)return json({error:"discord_account_not_linked_or_suspended"},403);
+    const teamA=String(data.team_a_id||""),teamB=String(data.team_b_id||"");
+    const format=String(data.format||"").toUpperCase();
+    const scheduled=Date.parse(String(data.scheduled_at||""));
+    if(!/^[a-f0-9-]{36}$/i.test(teamA)||!/^[a-f0-9-]{36}$/i.test(teamB)||teamA===teamB)return json({error:"invalid_teams"},400);
+    if(!["BO3","BO5","BO7"].includes(format)||!Number.isFinite(scheduled)||scheduled<=now())return json({error:"invalid_schedule_or_format"},400);
+    const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,author.id).first();
+    if(!own)return json({error:"not_team_manager"},403);
+    const teams=await env.DB.prepare("SELECT a.id AS team_a_id,a.name AS team_a_name,b.id AS team_b_id,b.name AS team_b_name FROM teams a JOIN teams b ON b.id=? WHERE a.id=? AND a.verification_status='verified' AND b.verification_status='verified'").bind(teamB,teamA).first();
+    if(!teams)return json({error:"verified_teams_not_found"},404);
+    const existing=await env.DB.prepare("SELECT id FROM matches WHERE discord_event_id=?").bind(data.message_id).first();
+    if(existing)return json({ok:true,duplicate:true,match_id:existing.id});
+    const matchId=id(),timestamp=now();
+    await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,event_name,created_by_user_id,discord_event_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?,?,?)").bind(matchId,teamA,teamB,scheduled,format,String(data.event_name||"").slice(0,120)||null,author.id,data.message_id,timestamp,timestamp).run();
+    await discordMessage(env,"Nouveau match enregistré : "+teams.team_a_name+" vs "+teams.team_b_name+" · "+format+" · "+new Date(scheduled).toLocaleString("fr-FR",{timeZone:"Europe/Paris"})+" · ID : "+matchId,"calendrier-matchs");
+    return json({ok:true,match_id:matchId,status:"scheduled"},201);
+  }
   if(method==="POST"&&path==="/internal/discord/results"){
     if(!env.RIFT_BOT_WEBHOOK_SECRET||request.headers.get("X-RIFT-BOT-SECRET")!==env.RIFT_BOT_WEBHOOK_SECRET)return json({error:"bot_auth_failed"},401);
     const data=await body(request);
