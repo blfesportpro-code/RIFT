@@ -882,7 +882,7 @@ async function api(request,env,url) {
         ...(winner?[env.DB.prepare("INSERT OR IGNORE INTO team_point_awards(team_id,match_id,points_awarded,awarded_at) VALUES(?,?,10,?)").bind(winner,res.match_id,timestamp),env.DB.prepare("UPDATE teams SET team_points=team_points+10 WHERE id=? AND changes()=1").bind(winner)]:[])
       ]);
       await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
-      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et ELO mis à jour.");
+      const teamNames=await env.DB.prepare("SELECT a.name AS team_a,COALESCE(m.external_opponent_name,b.name) AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et ELO mis à jour.");
       return json({ok:true,elo:{team_a:nextA,team_b:nextB}});
     }
     const suspend=path.match(/^\/api\/admin\/users\/([^/]+)\/suspend$/);
