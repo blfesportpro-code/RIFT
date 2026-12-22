@@ -1,6 +1,7 @@
 const teams=[];
 const matches=[];
 const externalTeams=[];
+window.RIFT_EXTERNAL_TEAMS=externalTeams;
 let activeFilter='all',rankMode='points';
 window.RIFT_DATA={teams,matches};
 const $=s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s));
