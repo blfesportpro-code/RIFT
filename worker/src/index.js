@@ -436,7 +436,7 @@ async function discordInteraction(request,env,ctx) {
         const maxWins=match.format==="BO3"?2:match.format==="BO5"?3:4;if(!Number.isInteger(sa)||!Number.isInteger(sb)||sa<0||sb<0||sa===sb||sa>maxWins||sb>maxWins) return interactionResponse(4,{content:"Scores invalides.",flags:64});
         const previous=await env.DB.prepare("SELECT id,team_a_score,team_b_score,status FROM match_results WHERE match_id=?").bind(match.id).first();
         if(previous) {
-          const names=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(match.id).first();
+          const names=await env.DB.prepare("SELECT a.name AS team_a,COALESCE(m.external_opponent_name,b.name) AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(match.id).first();
           await duplicateAlert(env,"**Deuxième soumission de résultat pour le même match**\n"+names.team_a+" vs "+names.team_b+" · Match `"+match.id+"`\nRésultat déjà enregistré : "+previous.team_a_score+"–"+previous.team_b_score+" ("+previous.status+")\nNouvelle soumission : "+sa+"–"+sb+"\nRésultat existant ID : `"+previous.id+"`\nVérifier et supprimer/corriger si nécessaire dans Administration → Doublons.");
           return interactionResponse(4,{content:"Un résultat existe déjà pour ce match. Les administrateurs ont été alertés pour vérifier les deux soumissions.",flags:64});
         }
@@ -831,7 +831,7 @@ async function api(request,env,url) {
     if(method==="GET"&&path==="/api/admin/teams"){const rows=await env.DB.prepare("SELECT t.*,u.username AS creator FROM teams t JOIN users u ON u.id=t.created_by_user_id WHERE t.verification_status='pending' ORDER BY t.created_at LIMIT 100").all();return json({teams:rows.results});}
     if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,COALESCE(m.external_opponent_name,b.name) AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
     if(method==="GET"&&path==="/api/admin/duplicates"){
-      const rows=await env.DB.prepare("SELECT m1.id AS match_a,m2.id AS match_b,m1.scheduled_at,m1.format,a.name AS team_a_name,b.name AS team_b_name,r1.id AS result_a,r2.id AS result_b,r1.team_a_score AS score_a1,r1.team_b_score AS score_b1,r2.team_a_score AS score_a2,r2.team_b_score AS score_b2 FROM matches m1 JOIN matches m2 ON m1.id<m2.id AND ((m1.team_a_id=m2.team_a_id AND m1.team_b_id=m2.team_b_id) OR (m1.team_a_id=m2.team_b_id AND m1.team_b_id=m2.team_a_id)) AND ABS(m1.scheduled_at-m2.scheduled_at)<=900000 AND m1.status<>'cancelled' AND m2.status<>'cancelled' JOIN teams a ON a.id=m1.team_a_id JOIN teams b ON b.id=m1.team_b_id LEFT JOIN match_results r1 ON r1.match_id=m1.id LEFT JOIN match_results r2 ON r2.match_id=m2.id ORDER BY m1.scheduled_at DESC LIMIT 100").all();
+      const rows=await env.DB.prepare("SELECT m1.id AS match_a,m2.id AS match_b,m1.scheduled_at,m1.format,a.name AS team_a_name,COALESCE(m1.external_opponent_name,b.name) AS team_b_name,r1.id AS result_a,r2.id AS result_b,r1.team_a_score AS score_a1,r1.team_b_score AS score_b1,r2.team_a_score AS score_a2,r2.team_b_score AS score_b2 FROM matches m1 JOIN matches m2 ON m1.id<m2.id AND ((m1.team_a_id=m2.team_a_id AND m1.team_b_id=m2.team_b_id AND COALESCE(lower(m1.external_opponent_name),'')=COALESCE(lower(m2.external_opponent_name),'')) OR (m1.team_a_id=m2.team_b_id AND m1.team_b_id=m2.team_a_id)) AND ABS(m1.scheduled_at-m2.scheduled_at)<=900000 AND m1.status<>'cancelled' AND m2.status<>'cancelled' JOIN teams a ON a.id=m1.team_a_id JOIN teams b ON b.id=m1.team_b_id LEFT JOIN match_results r1 ON r1.match_id=m1.id LEFT JOIN match_results r2 ON r2.match_id=m2.id ORDER BY m1.scheduled_at DESC LIMIT 100").all();
       return json({duplicates:rows.results});
     }
     const deleteMatch=path.match(/^\/api\/admin\/matches\/([^/]+)$/);
@@ -869,7 +869,7 @@ async function api(request,env,url) {
       const ratingA=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_a_id).first();
       const ratingB=res.external_opponent_name?{rating:1500}:await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
       const aWon=res.team_a_score>res.team_b_score,expectedA=1/(1+Math.pow(10,(ratingB.rating-ratingA.rating)/400));
-      const nextA=Math.round(ratingA.rating+32*((aWon?1:0)-expectedA));
+      const nextA=res.external_opponent_name?ratingA.rating:Math.round(ratingA.rating+32*((aWon?1:0)-expectedA));
       const nextB=res.external_opponent_name?null:Math.round(ratingB.rating+32*((aWon?0:1)-(1-expectedA)));
       const finalized=await env.DB.batch([
         env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id),
