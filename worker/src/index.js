@@ -239,7 +239,7 @@ async function discordInteraction(request,env,ctx) {
       if(!own||user?.is_suspended)return interactionResponse(4,{content:"Tu n'as plus les droits pour publier ce match.",flags:64});
       if(teamB==="external")return interactionResponse(9,{title:"Match contre une équipe externe",custom_id:"rift:match:create-external:"+teamA,components:[
         {type:18,label:"Nom de l'équipe adverse",component:{type:4,custom_id:"external_name",style:1,required:true,max_length:60,placeholder:"Nom de l'équipe"}},
-        {type:18,label:"Logo (URL HTTPS, facultatif)",component:{type:4,custom_id:"external_logo",style:1,required:false,max_length:300,placeholder:"https://..."}},
+        {type:18,label:"Logo (facultatif)",description:"Image PNG, JPG ou WebP · 1 Mo maximum",component:{type:19,custom_id:"external_logo_file",required:false,min_values:0,max_values:1,file_types:["image"]}},
         {type:18,label:"Date et heure (avec fuseau)",component:{type:4,custom_id:"scheduled_at",style:1,required:true,max_length:40,placeholder:"2027-01-15T20:00:00+01:00"}},
         {type:18,label:"Format",component:{type:4,custom_id:"format",style:1,required:true,max_length:3,placeholder:"BO3, BO5 ou BO7"}}
       ]});
@@ -373,6 +373,8 @@ async function discordInteraction(request,env,ctx) {
     const fields=Object.fromEntries(modalComponents.filter(c=>c.custom_id&&c.value!==undefined).map(c=>[c.custom_id,c.value]));
     const logoAttachmentId=modalComponents.find(c=>c.custom_id==="logo_file")?.values?.[0]||null;
     const logoAttachment=logoAttachmentId?interaction.data.resolved?.attachments?.[logoAttachmentId]:null;
+    const externalLogoAttachmentId=modalComponents.find(c=>c.custom_id==="external_logo_file")?.values?.[0]||null;
+    const externalLogoAttachment=externalLogoAttachmentId?interaction.data.resolved?.attachments?.[externalLogoAttachmentId]:null;
     const discordId=interaction.member?.user?.id||interaction.user?.id;
     const user=await env.DB.prepare("SELECT * FROM users WHERE discord_id=?").bind(discordId).first();
     if(!user||user.is_suspended) return interactionResponse(4,{content:"Connecte d'abord ton compte Discord sur le site RIFT.",flags:64});
@@ -412,10 +414,10 @@ async function discordInteraction(request,env,ctx) {
         const teamA=external?name.slice("rift:match:create-external:".length):name.split(":")[3];
         const teamB=external?"rift-external-opponent":name.split(":")[4];
         const externalName=external?String(fields.external_name||"").trim():"";
-        const externalLogo=external?safeHttpsUrl(fields.external_logo||""):null;
+        const externalLogo=external?await storeTeamLogo(env,externalLogoAttachment,request.url):null;
         const scheduled=Date.parse(fields.scheduled_at),format=(fields.format||"").toUpperCase();
         if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format))return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
-        if(external&&(!externalName||externalName.length>60||(fields.external_logo&&!externalLogo)))return interactionResponse(4,{content:"Nom requis (60 caractères maximum) et logo HTTPS valide si renseigné.",flags:64});
+        if(external&&(!externalName||externalName.length>60))return interactionResponse(4,{content:"Nom requis (60 caractères maximum) et logo HTTPS valide si renseigné.",flags:64});
         const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,user.id).first();
         if(!own)return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es responsable peut publier un match.",flags:64});
         if(!external){const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(teamB).first();if(!opponent||teamA===teamB)return interactionResponse(4,{content:"Équipe adverse non vérifiée ou choix invalide.",flags:64});}
