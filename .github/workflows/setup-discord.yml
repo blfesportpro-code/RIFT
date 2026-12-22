@@ -23,6 +23,12 @@ jobs:
         working-directory: bot
         run: npm install --omit=dev
 
+      - name: Vérifier la syntaxe du bot
+        working-directory: bot
+        run: |
+          node --check setup-server.mjs
+          node --check index.mjs
+
       - name: Créer la structure du serveur RIFT
         working-directory: bot
         env:
