@@ -227,17 +227,24 @@ async function discordInteraction(request,env,ctx) {
       const own=await env.DB.prepare("SELECT t.id,t.name FROM teams t JOIN team_memberships tm ON tm.team_id=t.id WHERE t.id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,user?.id||"").first();
       if(!own||user?.is_suspended)return interactionResponse(4,{content:"Tu n'as pas les droits pour publier un match avec cette équipe.",flags:64});
       const opponents=await env.DB.prepare("SELECT id,name FROM teams WHERE verification_status='verified' AND id<>? ORDER BY name LIMIT 25").bind(teamA).all();
-      const options=(opponents.results||[]).map(t=>({label:t.name.slice(0,100),value:t.id}));
-      if(!options.length)return interactionResponse(4,{content:"Aucune équipe adverse vérifiée n'est encore disponible.",flags:64});
-      return interactionResponse(7,{content:"**2/2 — Choisis l'équipe adverse.**",flags:64,components:[{type:1,components:[{type:3,custom_id:"rift:match:pick-opponent:"+teamA,placeholder:"Sélectionner l'adversaire",min_values:1,max_values:1,options}]}]});
+      const options=[...(opponents.results||[]).map(t=>({label:t.name.slice(0,100),value:t.id})),{label:"Équipe externe (hors RIFT)",value:"external"}];
+
+      return interactionResponse(7,{content:"**2/2 — Choisis l'équipe adverse.** Tu peux choisir une équipe RIFT ou une équipe externe.",flags:64,components:[{type:1,components:[{type:3,custom_id:"rift:match:pick-opponent:"+teamA,placeholder:"Sélectionner l'adversaire",min_values:1,max_values:1,options}]}]});
     }
     if(customId?.startsWith("rift:match:pick-opponent:")) {
       const teamA=customId.slice("rift:match:pick-opponent:".length),teamB=interaction.data.values?.[0];
-      if(!teamB||teamA===teamB)return interactionResponse(4,{content:"Choix d'équipes invalide.",flags:64});
+      if(!teamB||teamA===teamB)return interactionResponse(4,{content:"Choix d'équipe invalide.",flags:64});
       const user=await env.DB.prepare("SELECT id,is_suspended FROM users WHERE discord_id=?").bind(discordId).first();
       const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,user?.id||"").first();
+      if(!own||user?.is_suspended)return interactionResponse(4,{content:"Tu n'as plus les droits pour publier ce match.",flags:64});
+      if(teamB==="external")return interactionResponse(9,{title:"Match contre une équipe externe",custom_id:"rift:match:create-external:"+teamA,components:[
+        {type:18,label:"Nom de l'équipe adverse",component:{type:4,custom_id:"external_name",style:1,required:true,max_length:60,placeholder:"Nom de l'équipe"}},
+        {type:18,label:"Logo (URL HTTPS, facultatif)",component:{type:4,custom_id:"external_logo",style:1,required:false,max_length:300,placeholder:"https://..."}},
+        {type:18,label:"Date et heure (avec fuseau)",component:{type:4,custom_id:"scheduled_at",style:1,required:true,max_length:40,placeholder:"2027-01-15T20:00:00+01:00"}},
+        {type:18,label:"Format",component:{type:4,custom_id:"format",style:1,required:true,max_length:3,placeholder:"BO3, BO5 ou BO7"}}
+      ]});
       const opponent=await env.DB.prepare("SELECT 1 FROM teams WHERE id=? AND verification_status='verified'").bind(teamB).first();
-      if(!own||!opponent||user?.is_suspended)return interactionResponse(4,{content:"Les équipes sélectionnées ne sont plus disponibles ou tu n'as plus les droits.",flags:64});
+      if(!opponent)return interactionResponse(4,{content:"Équipe adverse non vérifiée.",flags:64});
       return interactionResponse(9,{title:"Détails du match",custom_id:"rift:match:create:"+teamA+":"+teamB,components:[
         {type:18,label:"Date et heure (avec fuseau)",component:{type:4,custom_id:"scheduled_at",style:1,required:true,max_length:40,placeholder:"2027-01-15T20:00:00+01:00"}},
         {type:18,label:"Format",component:{type:4,custom_id:"format",style:1,required:true,max_length:3,placeholder:"BO3, BO5 ou BO7"}}
@@ -400,22 +407,25 @@ async function discordInteraction(request,env,ctx) {
         }
         return interactionResponse(4,{content:"Roster version "+version+" enregistré avec "+players.length+" joueur(s).",flags:64});
       }
-      if(name.startsWith("rift:match:create:")) {
-        const [, , , teamA, teamB]=name.split(":");
-        fields.team_a=teamA; fields.team_b=teamB;
+      if(name.startsWith("rift:match:create:")||name.startsWith("rift:match:create-external:")) {
+        const external=name.startsWith("rift:match:create-external:");
+        const teamA=external?name.slice("rift:match:create-external:".length):name.split(":")[3];
+        const teamB=external?"rift-external-opponent":name.split(":")[4];
+        const externalName=external?String(fields.external_name||"").trim():"";
+        const externalLogo=external?safeHttpsUrl(fields.external_logo||""):null;
         const scheduled=Date.parse(fields.scheduled_at),format=(fields.format||"").toUpperCase();
-        if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format)) return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
-        const own=await env.DB.prepare("SELECT tm.role FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(fields.team_a,user.id).first();
-        const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(fields.team_b).first();
-        if(!opponent)return interactionResponse(4,{content:"Equipe adverse non verifiee.",flags:64});if(fields.team_a===fields.team_b)return interactionResponse(4,{content:"Un match doit opposer deux équipes différentes.",flags:64});
-        if(!own) return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es membre peut publier un match.",flags:64});
+        if(!Number.isFinite(scheduled)||scheduled<=timestamp||!["BO3","BO5","BO7"].includes(format))return interactionResponse(4,{content:"Date future ISO avec fuseau et format BO3/BO5/BO7 requis.",flags:64});
+        if(external&&(!externalName||externalName.length>60||(fields.external_logo&&!externalLogo)))return interactionResponse(4,{content:"Nom requis (60 caractères maximum) et logo HTTPS valide si renseigné.",flags:64});
+        const own=await env.DB.prepare("SELECT 1 FROM team_memberships tm JOIN teams t ON t.id=tm.team_id WHERE tm.team_id=? AND tm.user_id=? AND tm.left_at IS NULL AND tm.role IN ('owner','manager','captain') AND t.verification_status='verified'").bind(teamA,user.id).first();
+        if(!own)return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es responsable peut publier un match.",flags:64});
+        if(!external){const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(teamB).first();if(!opponent||teamA===teamB)return interactionResponse(4,{content:"Équipe adverse non vérifiée ou choix invalide.",flags:64});}
         const matchId=id();
-        await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,'scheduled','pending',?,?,?)").bind(matchId,fields.team_a,fields.team_b,scheduled,format,user.id,timestamp,timestamp).run();
-        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM teams a JOIN teams b ON b.id=? WHERE a.id=?").bind(fields.team_b,fields.team_a).first();
-        const duplicates=await env.DB.prepare("SELECT id,scheduled_at,format FROM matches WHERE id<>? AND status<>'cancelled' AND ((team_a_id=? AND team_b_id=?) OR (team_a_id=? AND team_b_id=?)) AND ABS(scheduled_at-?)<=900000 ORDER BY created_at DESC LIMIT 5").bind(matchId,fields.team_a,fields.team_b,fields.team_b,fields.team_a,scheduled).all();
-        if((duplicates.results||[]).length) await duplicateAlert(env,"**Match potentiellement en double**\n"+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+"\nNouveau ID : `"+matchId+"`\nMatch(s) déjà présent(s) : "+duplicates.results.map(x=>"`"+x.id+"`").join(", ")+"\nUn administrateur peut supprimer le doublon dans Administration → Doublons.");
+        await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,external_opponent_name,external_opponent_logo_url,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'scheduled','not_required',?,?,?)").bind(matchId,teamA,teamB,external?externalName:null,external?externalLogo:null,scheduled,format,user.id,timestamp,timestamp).run();
+        const teamNames=await env.DB.prepare("SELECT a.name AS team_a,COALESCE(m.external_opponent_name,b.name) AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(matchId).first();
+        const duplicates=external?await env.DB.prepare("SELECT id FROM matches WHERE id<>? AND status<>'cancelled' AND team_a_id=? AND team_b_id=? AND lower(external_opponent_name)=lower(?) AND ABS(scheduled_at-?)<=900000").bind(matchId,teamA,teamB,externalName,scheduled).all():await env.DB.prepare("SELECT id FROM matches WHERE id<>? AND status<>'cancelled' AND ((team_a_id=? AND team_b_id=?) OR (team_a_id=? AND team_b_id=?)) AND ABS(scheduled_at-?)<=900000").bind(matchId,teamA,teamB,teamB,teamA,scheduled).all();
+        if((duplicates.results||[]).length)await duplicateAlert(env,"**Match potentiellement en double**\\n"+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+"\\nNouveau ID : "+matchId+"\\nMatch(s) déjà présent(s) : "+duplicates.results.map(x=>x.id).join(", "));
         await discordMessage(env,"Nouveau match RIFT : "+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+" · ID : "+matchId,"calendrier-matchs");
-        return interactionResponse(4,{content:"Match créé : "+matchId+". La confirmation de l'adversaire reste en attente."+(duplicates.results?.length?" ⚠️ Un possible doublon a été signalé aux administrateurs.":""),flags:64});
+        return interactionResponse(4,{content:"Match créé : "+matchId+"."+(external?" Équipe externe : elle ne sera pas classée.":" La confirmation de l'adversaire reste en attente.")+(duplicates.results?.length?" ⚠️ Doublon signalé aux administrateurs.":""),flags:64});
       }
       if(name==="rift:result:submit") {
         const match=await env.DB.prepare("SELECT * FROM matches WHERE id=?").bind(fields.match_id).first();
@@ -519,13 +529,13 @@ async function api(request,env,url) {
     const q=(url.searchParams.get("q")||"").trim().replace(/[%_]/g,"").slice(0,60);if(q.length<2)return json({teams:[],matches:[],news:[]});const like="%"+q+"%";
     const [teams,matches,news,members]=await Promise.all([
       env.DB.prepare("SELECT id,name,logo_url FROM teams WHERE verification_status='verified' AND name LIKE ? LIMIT 8").bind(like).all(),
-      env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.status IN ('scheduled','live') AND (a.name LIKE ? OR b.name LIKE ? OR m.event_name LIKE ?) ORDER BY m.scheduled_at LIMIT 8").bind(like,like,like).all(),
+      env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,a.name AS team_a_name,COALESCE(m.external_opponent_name,b.name) AS team_b_name FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.status IN ('scheduled','live') AND (a.name LIKE ? OR COALESCE(m.external_opponent_name,b.name) LIKE ? OR m.event_name LIKE ?) ORDER BY m.scheduled_at LIMIT 8").bind(like,like,like).all(),
       env.DB.prepare("SELECT id,title,summary FROM news WHERE published=1 AND (title LIKE ? OR summary LIKE ?) ORDER BY published_at DESC LIMIT 5").bind(like,like).all(),
       env.DB.prepare("SELECT id,username,display_name,avatar_url FROM users WHERE is_suspended=0 AND discord_id NOT LIKE 'deleted:%' AND id NOT LIKE 'tag:%' AND (username LIKE ? OR display_name LIKE ?) ORDER BY COALESCE(display_name,username) LIMIT 8").bind(like,like).all()
     ]);return json({teams:teams.results,matches:matches.results,news:news.results,members:members.results});
   }
   if(method==="GET"&&path==="/api/matches") {
-    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,b.name AS team_b_name,b.logo_url AS team_b_logo,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT m.*,a.name AS team_a_name,a.logo_url AS team_a_logo,COALESCE(m.external_opponent_name,b.name) AS team_b_name,COALESCE(m.external_opponent_logo_url,b.logo_url) AS team_b_logo,CASE WHEN m.external_opponent_name IS NOT NULL THEN 1 ELSE 0 END AS team_b_external,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id WHERE m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at ASC LIMIT 100").all();
     return json({matches:rows.results});
   }
   if(method==="GET"&&path==="/api/teams") {
@@ -539,7 +549,7 @@ async function api(request,env,url) {
     const [members,roster,matches,cosmetics]=await Promise.all([
       env.DB.prepare("SELECT u.id,u.username,u.display_name,u.avatar_url,tm.role,tm.joined_at FROM team_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND tm.left_at IS NULL ORDER BY CASE tm.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,tm.joined_at").bind(team.id).all(),
       env.DB.prepare("SELECT rvm.player_tag FROM roster_versions rv JOIN roster_version_members rvm ON rvm.roster_version_id=rv.id WHERE rv.team_id=? AND rv.id=(SELECT id FROM roster_versions WHERE team_id=? ORDER BY version_number DESC LIMIT 1) ORDER BY rvm.player_tag").bind(team.id,team.id).all(),
-      env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,m.status,a.name AS team_a_name,b.name AS team_b_name,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE (m.team_a_id=? OR m.team_b_id=?) AND m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at DESC LIMIT 8").bind(team.id,team.id).all(),
+      env.DB.prepare("SELECT m.id,m.scheduled_at,m.format,m.status,a.name AS team_a_name,COALESCE(m.external_opponent_name,b.name) AS team_b_name,r.team_a_score,r.team_b_score,r.status AS result_status FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id LEFT JOIN match_results r ON r.match_id=m.id AND r.status='official' WHERE (m.team_a_id=? OR (m.team_b_id=? AND m.external_opponent_name IS NULL)) AND m.status IN ('scheduled','live','completed') ORDER BY m.scheduled_at DESC LIMIT 8").bind(team.id,team.id).all(),
       env.DB.prepare("SELECT i.id,i.name,i.description,i.item_type,i.asset_key,i.variant_key,inv.equipped_at FROM team_inventory inv JOIN team_shop_items i ON i.id=inv.item_id WHERE inv.team_id=? AND inv.equipped_at IS NOT NULL ORDER BY i.item_type").bind(team.id).all()
     ]);
     const rosterRows=await env.DB.prepare("SELECT tr.id,tr.name,rv.id AS version_id,rv.version_number FROM team_rosters tr LEFT JOIN roster_versions rv ON rv.roster_id=tr.id AND rv.version_number=(SELECT MAX(v.version_number) FROM roster_versions v WHERE v.roster_id=tr.id) WHERE tr.team_id=? ORDER BY tr.created_at,tr.name").bind(team.id).all();
@@ -819,7 +829,7 @@ async function api(request,env,url) {
     requireUser(user);if(!isAdmin(user,env))return json({error:"admin_required"},403);
     if(method==="GET"&&path==="/api/admin/overview"){const [teams,matches,results,reports,users]=await Promise.all(["SELECT COUNT(*) n FROM teams","SELECT COUNT(*) n FROM matches","SELECT COUNT(*) n FROM match_results WHERE status='pending_review'","SELECT COUNT(*) n FROM reports WHERE status='open'","SELECT COUNT(*) n FROM users"].map(q=>env.DB.prepare(q).first()));return json({teams:teams.n,matches:matches.n,pending_results:results.n,open_reports:reports.n,users:users.n});}
     if(method==="GET"&&path==="/api/admin/teams"){const rows=await env.DB.prepare("SELECT t.*,u.username AS creator FROM teams t JOIN users u ON u.id=t.created_by_user_id WHERE t.verification_status='pending' ORDER BY t.created_at LIMIT 100").all();return json({teams:rows.results});}
-    if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,b.name AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
+    if(method==="GET"&&path==="/api/admin/results"){const rows=await env.DB.prepare("SELECT r.*,m.scheduled_at,m.format,a.name AS team_a_name,COALESCE(m.external_opponent_name,b.name) AS team_b_name FROM match_results r JOIN matches m ON m.id=r.match_id JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100").all();return json({results:rows.results});}
     if(method==="GET"&&path==="/api/admin/duplicates"){
       const rows=await env.DB.prepare("SELECT m1.id AS match_a,m2.id AS match_b,m1.scheduled_at,m1.format,a.name AS team_a_name,b.name AS team_b_name,r1.id AS result_a,r2.id AS result_b,r1.team_a_score AS score_a1,r1.team_b_score AS score_b1,r2.team_a_score AS score_a2,r2.team_b_score AS score_b2 FROM matches m1 JOIN matches m2 ON m1.id<m2.id AND ((m1.team_a_id=m2.team_a_id AND m1.team_b_id=m2.team_b_id) OR (m1.team_a_id=m2.team_b_id AND m1.team_b_id=m2.team_a_id)) AND ABS(m1.scheduled_at-m2.scheduled_at)<=900000 AND m1.status<>'cancelled' AND m2.status<>'cancelled' JOIN teams a ON a.id=m1.team_a_id JOIN teams b ON b.id=m1.team_b_id LEFT JOIN match_results r1 ON r1.match_id=m1.id LEFT JOIN match_results r2 ON r2.match_id=m2.id ORDER BY m1.scheduled_at DESC LIMIT 100").all();
       return json({duplicates:rows.results});
