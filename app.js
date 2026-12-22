@@ -1,9 +1,10 @@
 const teams=[];
 const matches=[];
+const externalTeams=[];
 let activeFilter='all',rankMode='points';
 window.RIFT_DATA={teams,matches};
 const $=s=>document.querySelector(s); const qsa=s=>Array.from(document.querySelectorAll(s));
-const team=id=>teams.find(t=>t.id===id);
+const team=id=>teams.find(t=>t.id===id)||externalTeams.find(t=>t.id===id);
 const escHTML=value=>String(value??"").split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split('"').join("&quot;").split("'").join("&#39;");
 function logo(t){return `<span class="team-logo" style="background:${t.color}" aria-hidden="true">${t.logo_url?`<img src="${escHTML(t.logo_url)}" alt="">`:t.tag}</span>`}
 function matchStatus(m){if(m.status==='live')return 'live';if(m.status==='done'||m.status==='completed')return 'done';return Date.now()>=new Date(m.startAt).getTime()?'closed':'open'}
@@ -17,7 +18,7 @@ function renderHome(){
 function renderMatches(){
  let list=[...matches].filter(m=>activeFilter==='all'||(activeFilter==='open'&&matchStatus(m)==='open')||(activeFilter==='live'&&matchStatus(m)==='live')||(activeFilter==='done'&&matchStatus(m)==='done'));
  list.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
- $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${escHTML(m.event)}</span><span class="match-state">${status==='open'?'À VENIR':status==='live'?'● EN DIRECT':status==='done'?'RÉSULTAT OFFICIEL':'TERMINÉ'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${escHTML(a.name)}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${escHTML(b.name)}</b><small>${b.elo} ELO</small></div></div><div class="card-foot"><span>${matchDate(m)}${m.score?' · '+m.score.join('–'):''}</span><span>${m.format}</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Les rencontres publiées apparaîtront ici.</p></div>';
+ $('#allMatches').innerHTML=list.length?list.map(m=>{let a=team(m.a),b=team(m.b),status=matchStatus(m);return `<article class="match-card"><div class="match-card-top"><span>${escHTML(m.event)}</span><span class="match-state">${status==='open'?'À VENIR':status==='live'?'● EN DIRECT':status==='done'?'RÉSULTAT OFFICIEL':'TERMINÉ'}</span></div><div class="match-versus"><div class="match-side">${logo(a)}<b>${escHTML(a.name)}</b><small>${a.elo} ELO</small></div><div class="versus-large">VS</div><div class="match-side">${logo(b)}<b>${escHTML(b.name)}</b><small>${b.external?'ÉQUIPE EXTERNE':b.elo+' ELO'}</small></div></div><div class="card-foot"><span>${matchDate(m)}${m.score?' · '+m.score.join('–'):''}</span><span>${m.format}</span></div></article>`}).join(''):'<div class="empty-state"><h3>AUCUN MATCH DANS CETTE CATÉGORIE</h3><p>Les rencontres publiées apparaîtront ici.</p></div>';
 }
 function renderTeams(){
  let q=($('#teamSearch')?.value||'').toLowerCase(),list=teams.filter(t=>t.name.toLowerCase().includes(q));
