@@ -119,9 +119,12 @@ async function duplicateAlert(env,content) {
     const channels=await listed.json();
     const channel=(env.DUPLICATE_ALERTS_CHANNEL_ID&&channels.find(x=>x.id===env.DUPLICATE_ALERTS_CHANNEL_ID))
       ||channels.find(x=>x.name==="alertes-doublons"&&x.type===0)
-      ||channels.find(x=>x.name==="staff"&&x.type===0);
+      ||channels.find(x=>x.name==="staff-chat"&&x.type===0)
+      ||channels.find(x=>x.name==="administration"&&x.type===0);
     if(!channel)return;
-    const adminRole=String(env.ADMIN_ROLE_ID||"").trim();
+    const rolesResponse=await discordFetch("/guilds/"+env.DISCORD_GUILD_ID+"/roles",{headers});
+    const roles=rolesResponse.ok?await rolesResponse.json():[];
+    const adminRole=String(env.ADMIN_ROLE_ID||roles.find(x=>x.name==="Direction RIFT")?.id||roles.find(x=>x.name==="Responsable")?.id||"").trim();
     const adminUsers=String(env.ADMIN_DISCORD_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     const mentions=[adminRole?"<@&"+adminRole+">":"",...adminUsers.map(x=>"<@"+x+">")].filter(Boolean).join(" ");
     await discordFetch("/channels/"+channel.id+"/messages",{method:"POST",headers,body:JSON.stringify({
