@@ -43,7 +43,7 @@ Les fonctions de pronostics et les récompenses personnelles financées par ces 
 - Profils personnalisables et équipe favorite.
 - Création, vérification et gestion d'équipes.
 - Historique des rosters.
-- Matchs programmés, résultats soumis et validation officielle.
+- Synchronisation des annonces de matchs depuis #calendrier-matchs, résultats transmis une seule fois depuis #resultats-officiels et validation officielle.
 - Classement officiel des équipes et classement ELO.
 - Messagerie privée entre équipes.
 - Amis, duels amicaux, commentaires, notifications et signalements.
