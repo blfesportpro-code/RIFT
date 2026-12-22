@@ -420,7 +420,7 @@ async function discordInteraction(request,env,ctx) {
         if(!own)return interactionResponse(4,{content:"Seule une équipe vérifiée dont tu es responsable peut publier un match.",flags:64});
         if(!external){const opponent=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND verification_status='verified'").bind(teamB).first();if(!opponent||teamA===teamB)return interactionResponse(4,{content:"Équipe adverse non vérifiée ou choix invalide.",flags:64});}
         const matchId=id();
-        await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,external_opponent_name,external_opponent_logo_url,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'scheduled','not_required',?,?,?)").bind(matchId,teamA,teamB,external?externalName:null,external?externalLogo:null,scheduled,format,user.id,timestamp,timestamp).run();
+        await env.DB.prepare("INSERT INTO matches(id,team_a_id,team_b_id,external_opponent_name,external_opponent_logo_url,scheduled_at,format,status,opponent_confirmation,created_by_user_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'scheduled',?,?,?,?)").bind(matchId,teamA,teamB,external?externalName:null,external?externalLogo:null,scheduled,format,external?'not_required':'pending',user.id,timestamp,timestamp).run();
         const teamNames=await env.DB.prepare("SELECT a.name AS team_a,COALESCE(m.external_opponent_name,b.name) AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(matchId).first();
         const duplicates=external?await env.DB.prepare("SELECT id FROM matches WHERE id<>? AND status<>'cancelled' AND team_a_id=? AND team_b_id=? AND lower(external_opponent_name)=lower(?) AND ABS(scheduled_at-?)<=900000").bind(matchId,teamA,teamB,externalName,scheduled).all():await env.DB.prepare("SELECT id FROM matches WHERE id<>? AND status<>'cancelled' AND ((team_a_id=? AND team_b_id=?) OR (team_a_id=? AND team_b_id=?)) AND ABS(scheduled_at-?)<=900000").bind(matchId,teamA,teamB,teamB,teamA,scheduled).all();
         if((duplicates.results||[]).length)await duplicateAlert(env,"**Match potentiellement en double**\\n"+teamNames.team_a+" vs "+teamNames.team_b+" · "+format+" · "+fields.scheduled_at+"\\nNouveau ID : "+matchId+"\\nMatch(s) déjà présent(s) : "+duplicates.results.map(x=>x.id).join(", "));
@@ -862,25 +862,24 @@ async function api(request,env,url) {
     if(method==="POST"&&reject){const timestamp=now(),updated=await env.DB.prepare("UPDATE match_results SET status='rejected',updated_at=? WHERE id=? AND status='pending_review'").bind(timestamp,reject[1]).run();if(!updated.meta.changes)return json({error:"result_not_found_or_not_pending"},409);await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"reject_result","match_result",reject[1],timestamp).run();return json({ok:true});}
     const result=path.match(/^\/api\/admin\/results\/([^/]+)\/validate$/);
     if(method==="POST"&&result){
-      const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
+      const res=await env.DB.prepare("SELECT r.*,m.team_a_id,m.team_b_id,m.external_opponent_name FROM match_results r JOIN matches m ON m.id=r.match_id WHERE r.id=?").bind(result[1]).first();
       if(!res)return json({error:"result_not_found"},404);
       const timestamp=now();
-      const winner=res.team_a_score>res.team_b_score?res.team_a_id:res.team_b_id;
+      const winner=res.team_a_score>res.team_b_score?res.team_a_id:(res.external_opponent_name?null:res.team_b_id);
       const ratingA=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_a_id).first();
-      const ratingB=await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
+      const ratingB=res.external_opponent_name?{rating:1500}:await env.DB.prepare("SELECT COALESCE((SELECT rating_after FROM team_rating_history WHERE team_id=? ORDER BY created_at DESC LIMIT 1),1500) AS rating").bind(res.team_b_id).first();
       const aWon=res.team_a_score>res.team_b_score,expectedA=1/(1+Math.pow(10,(ratingB.rating-ratingA.rating)/400));
       const nextA=Math.round(ratingA.rating+32*((aWon?1:0)-expectedA));
-      const nextB=Math.round(ratingB.rating+32*((aWon?0:1)-(1-expectedA)));
+      const nextB=res.external_opponent_name?null:Math.round(ratingB.rating+32*((aWon?0:1)-(1-expectedA)));
       const finalized=await env.DB.batch([
         env.DB.prepare("UPDATE match_results SET status='official',verified_by_user_id=?,updated_at=? WHERE id=? AND status='pending_review'").bind(user.id,timestamp,res.id),
         env.DB.prepare("UPDATE matches SET status='completed',updated_at=? WHERE id=? AND changes()=1").bind(timestamp,res.match_id),
         env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM match_results WHERE id=? AND status='official' AND verified_by_user_id=? AND updated_at=?)").bind(id(),res.team_a_id,res.match_id,ratingA.rating,nextA,timestamp,res.id,user.id,timestamp),
-        env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM match_results WHERE id=? AND status='official' AND verified_by_user_id=? AND updated_at=?)").bind(id(),res.team_b_id,res.match_id,ratingB.rating,nextB,timestamp,res.id,user.id,timestamp),
+        ...(res.external_opponent_name?[]:[env.DB.prepare("INSERT OR IGNORE INTO team_rating_history(id,team_id,match_id,rating_before,rating_after,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM match_results WHERE id=? AND status='official' AND verified_by_user_id=? AND updated_at=?)").bind(id(),res.team_b_id,res.match_id,ratingB.rating,nextB,timestamp,res.id,user.id,timestamp)]),
       ]);
       if(!finalized[0]?.meta?.changes)return json({error:res.status==="official"?"already_official":"result_not_pending"},409);
       const teamAward=await env.DB.batch([
-        env.DB.prepare("INSERT OR IGNORE INTO team_point_awards(team_id,match_id,points_awarded,awarded_at) VALUES(?,?,10,?)").bind(winner,res.match_id,timestamp),
-        env.DB.prepare("UPDATE teams SET team_points=team_points+10 WHERE id=? AND changes()=1").bind(winner)
+        ...(winner?[env.DB.prepare("INSERT OR IGNORE INTO team_point_awards(team_id,match_id,points_awarded,awarded_at) VALUES(?,?,10,?)").bind(winner,res.match_id,timestamp),env.DB.prepare("UPDATE teams SET team_points=team_points+10 WHERE id=? AND changes()=1").bind(winner)]:[])
       ]);
       await env.DB.prepare("INSERT INTO audit_log(id,actor_user_id,action,entity_type,entity_id,created_at) VALUES(?,?,?,?,?,?)").bind(id(),user.id,"validate_result","match_result",res.id,timestamp).run();
       const teamNames=await env.DB.prepare("SELECT a.name AS team_a,b.name AS team_b FROM matches m JOIN teams a ON a.id=m.team_a_id JOIN teams b ON b.id=m.team_b_id WHERE m.id=?").bind(res.match_id).first();await discordMessage(env,"Résultat officiel RIFT : "+teamNames.team_a+" "+res.team_a_score+"–"+res.team_b_score+" "+teamNames.team_b+". Classements et ELO mis à jour.");
